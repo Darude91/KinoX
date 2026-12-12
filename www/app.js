@@ -2723,6 +2723,7 @@ function zapListFor(cardEl, it) {
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tab === 'yt') { if (window.kxYouTube) window.kxYouTube.open(); return; }
+  if (b.dataset.tab === 'radio') { rememberFocus('radioView'); if (window.kxRadio) window.kxRadio.open(); return; }
   state.tab = b.dataset.tab; window.scrollTo(0, 0); render();
 });
 let qT; $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 200); });
@@ -2734,13 +2735,13 @@ document.addEventListener('keydown', e => {
   if (!$('#player').hidden) { if (!$('#pList').hidden) return closeZapList(); return stopPlayback(); }
   if (!$('#catPop').hidden) { $('#catPop').hidden = true; $('#btnCats').focus({ preventScroll: true }); return; }
   if (!$('#langPop').hidden) { $('#langPop').hidden = true; $('#btnLang').focus({ preventScroll: true }); return; }
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'gridView', 'dlView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
 });
 // Android terugknop (Capacitor)
 document.addEventListener('backbutton', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 if (ENV.cap && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
   window.Capacitor.Plugins.App.addListener('backButton', () => {
-    const open = !$('#ytPlayer').hidden || !$('#ytView').hidden || !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'gridView', 'dlView'].some(id => !$('#' + id).hidden);
+    const open = !$('#ytPlayer').hidden || !$('#ytView').hidden || !$('#radioView').hidden || !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView'].some(id => !$('#' + id).hidden);
     if (open) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); else window.Capacitor.Plugins.App.exitApp();
   });
 }
@@ -2813,7 +2814,7 @@ function activeLayer() {
   if (!$('#player').hidden) return $('#pList').hidden ? $('#player') : $('#pList');
   if (!$('#catPop').hidden) return $('#catPop');
   if (!$('#langPop').hidden) return $('#langPop');
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'gridView', 'dlView']) if (!$('#' + id).hidden) return $('#' + id);
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView']) if (!$('#' + id).hidden) return $('#' + id);
   return document.body;
 }
 /** Ruimtelijke navigatie met pijltjes/D-pad: ga naar het dichtstbijzijnde element in die richting. */
@@ -2848,7 +2849,7 @@ document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;
   const tv = isTV();
   if (!$('#player').hidden && $('#epgView').hidden) { if (playerKey(e, tv)) e.stopPropagation(); if ($('#pList').hidden || !tv) return; }
-  const layerOpen = ['epgView', 'detail', 'settings', 'gridView', 'dlView', 'catPop', 'langPop'].some(id => !$('#' + id).hidden);
+  const layerOpen = ['epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView', 'catPop', 'langPop'].some(id => !$('#' + id).hidden);
   if (!tv && !layerOpen) return;
   const t = e.target;
   // D-pad OK op vinkjes
@@ -2864,7 +2865,7 @@ document.addEventListener('keydown', e => {
 }, true);
 // Open laag (instellingen, detail, raster, menu's): achtergrond vergrendelen en focus naar binnen halen,
 // ook als TV-modus niet herkend is — anders scrolt de pagina eronder en kun je niets kiezen.
-const LAYERS = { epgView: '.epg-a .btn, [data-day]', dlView: '.dl-acts .btn, .btn', settings: 'select, input, .btn', detail: '.d-actions .btn.primary, .ep', gridView: '.card', catPop: '.cat', langPop: 'input, button' };
+const LAYERS = { epgView: '.epg-a .btn, [data-day]', dlView: '.dl-acts .btn, .btn', settings: 'select, input, .btn', detail: '.d-actions .btn.primary, .ep', radioView: '.rd-play, .iconbtn', gridView: '.card', catPop: '.cat', langPop: 'input, button' };
 function syncLayers() {
   const open = Object.keys(LAYERS).filter(id => !$('#' + id).hidden);
   document.body.classList.toggle('lock', open.length > 0);

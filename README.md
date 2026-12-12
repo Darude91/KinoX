@@ -5,6 +5,13 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
+## v2.9.0 — Radio
+- Nieuw tabblad **Radio** met **alle Nederlandse radiozenders** (landelijk, regionaal en lokaal), uit de gratis [Radio Browser](https://www.radio-browser.info)-database. Geen sleutel nodig.
+- Zoeken, genre-chips (Nieuws, Pop, Klassiek, …), **favorieten** (★) en **recent geluisterd**.
+- De radio speelt door als je het scherm sluit; een balkje onderin laat de zender zien met pauze, vorige/volgende en stop. Start je een film of zender, dan gaat de radio vanzelf stil.
+- In de web-versie (https) worden zenders met een onbeveiligde http-stream verborgen (de browser blokkeert die); de Android- en Windows-app tonen ze wel.
+- Is de database onbereikbaar, dan staat er een reservelijst met de grote landelijke zenders.
+
 ## v2.7.0 — YouTube
 - Nieuw tabblad **YouTube**: zoeken, populaire video's (per land) en categorieën (Muziek, Games, Nieuws, …), recent bekeken, en een **link plakken om direct te kijken** (werkt zonder sleutel).
 - Gebruikt alleen de officiële wegen: de **YouTube Data API v3** (jouw eigen gratis sleutel, ⚙ → YouTube) en de **officiële ingebouwde YouTube-speler**. Geen losse streams of downloads.

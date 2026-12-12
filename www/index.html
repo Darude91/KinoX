@@ -21,6 +21,7 @@
     <button data-tab="free" hidden>Gratis</button>
     <button data-tab="hist">Laatst gekeken</button>
     <button data-tab="yt">YouTube</button>
+    <button data-tab="radio">Radio</button>
   </nav>
   <div class="search"><input id="q" type="search" placeholder="Zoeken…" autocomplete="off"></div>
   <div class="langwrap">
@@ -66,6 +67,18 @@
   <div class="ov-head"><button class="iconbtn" id="ytPClose" title="Sluiten">←</button><h2 id="ytPTitle"></h2><a class="btn yt-open" id="ytOpen" target="_blank" rel="noopener">Openen op YouTube</a></div>
   <iframe id="ytFrame" title="YouTube-speler" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
+
+<!-- Radio (alle Nederlandse zenders, via Radio Browser) -->
+<div class="overlay" id="radioView" hidden>
+  <div class="ov-head"><button class="iconbtn" data-close>←</button><h2>Radio</h2><span class="rd-count" id="rdCount"></span><button class="iconbtn rd-reload" id="rdReload" title="Zenderlijst vernieuwen" aria-label="Zenderlijst vernieuwen">↻</button></div>
+  <div class="rd-now" id="rdNow" hidden></div>
+  <div class="yt-tools"><input id="rdQ" type="search" placeholder="Zoek een zender of genre…" autocomplete="off" enterkeyhint="search"></div>
+  <div class="yt-chips" id="rdChips"></div>
+  <div class="yt-msg" id="rdMsg" hidden></div>
+  <div class="rd-grid" id="rdGrid"></div>
+  <div class="gmore"><button class="btn" id="rdMore" type="button" hidden>Meer tonen</button></div>
+</div>
+<div class="rd-bar" id="rdBar" hidden></div>
 
 <!-- Raster (alles van één rij / zoekresultaten) -->
 <div class="overlay" id="gridView" hidden>
@@ -267,5 +280,6 @@
 <script src="build.js"></script>
 <script src="app.js"></script>
 <script src="youtube.js"></script>
+<script src="radio.js"></script>
 </body>
 </html>

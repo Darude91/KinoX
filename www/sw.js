@@ -1,6 +1,6 @@
 // KinoX service worker: app-shell offline, streams altijd via netwerk.
-const V = 'kinox-v37';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'youtube.js', 'vendor/hls.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const V = 'kinox-v38';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'youtube.js', 'radio.js', 'vendor/hls.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting())));   // één ontbrekend bestand mag de hele installatie niet laten mislukken
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
