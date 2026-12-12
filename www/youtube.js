@@ -7,7 +7,8 @@
   const API = 'https://www.googleapis.com/youtube/v3/';
   const CATS = [['', 'Populair'], ['10', 'Muziek'], ['20', 'Games'], ['1', 'Film & animatie'], ['24', 'Entertainment'], ['25', 'Nieuws'], ['17', 'Sport'], ['28', 'Wetenschap & tech'], ['26', 'Hoe-doe & stijl']];
   const cfg = () => (state.settings.yt = Object.assign({ key: '', region: 'NL' }, state.settings.yt || {}));
-  const key = () => (cfg().key || '').trim();
+  const DEFAULT_KEY = 'AIzaSyATHmE-aq4jfUZqVMiYu0m_Ux2hPS7Eb3A';   // standaardsleutel; een eigen sleutel in ⚙ → YouTube gaat voor
+  const key = () => (cfg().key || '').trim() || DEFAULT_KEY;
   const dec = s => { const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value; };
   const nf = (() => { try { return new Intl.NumberFormat('nl', { notation: 'compact', maximumFractionDigits: 1 }); } catch { return { format: n => String(n) }; } })();
   const rtf = (() => { try { return new Intl.RelativeTimeFormat('nl', { numeric: 'auto' }); } catch { return null; } })();
@@ -132,8 +133,8 @@
   // ⚙ → YouTube
   const keyEl = $('#setYtKey'), regEl = $('#setYtRegion');
   if (keyEl) {
-    keyEl.value = cfg().key; regEl.value = cfg().region;
-    keyEl.addEventListener('change', () => { cfg().key = keyEl.value.trim(); saveSettings(); items = []; next = ''; chips(); toast(cfg().key ? 'YouTube-sleutel opgeslagen' : 'YouTube-sleutel gewist', 2000); });
+    keyEl.value = cfg().key; keyEl.placeholder = 'Eigen sleutel (optioneel — er zit al een standaardsleutel in)'; regEl.value = cfg().region;
+    keyEl.addEventListener('change', () => { cfg().key = keyEl.value.trim(); saveSettings(); items = []; next = ''; chips(); toast(cfg().key ? 'YouTube-sleutel opgeslagen' : 'Standaardsleutel wordt weer gebruikt', 2000); });
     regEl.addEventListener('change', () => { cfg().region = regEl.value; saveSettings(); items = []; next = ''; });
   }
 })();

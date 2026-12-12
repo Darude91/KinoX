@@ -6,6 +6,7 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
 ## v2.9.0 — Radio
+- YouTube werkt nu direct: er zit een standaard-API-sleutel in de app (een eigen sleutel in ⚙ → YouTube gaat voor).
 - Nieuw tabblad **Radio** met **alle Nederlandse radiozenders** (landelijk, regionaal en lokaal), uit de gratis [Radio Browser](https://www.radio-browser.info)-database. Geen sleutel nodig.
 - Zoeken, genre-chips (Nieuws, Pop, Klassiek, …), **favorieten** (★) en **recent geluisterd**.
 - De radio speelt door als je het scherm sluit; een balkje onderin laat de zender zien met pauze, vorige/volgende en stop. Start je een film of zender, dan gaat de radio vanzelf stil.
