@@ -5,6 +5,11 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
+## v2.10.1 — meer radiozenders
+- **Populaire zenders staan er nu altijd in**, o.a. Qmusic, Qmusic Non-Stop, Radio 538, Sky Radio, Radio Veronica, Radio 10, SLAM!, 100% NL, Sublime, Joe, Radio Decibel, Arrow Classic Rock, KINK en Classic NL. Ontbreekt er een in de database, dan zoekt KinoX hem op naam op; lukt dat niet, dan staat er een vaste reserve-stream klaar (Qmusic, 538, Sky Radio, Veronica, Radio 10, SLAM!).
+- Nieuwe chip **⭐ Populair** bovenaan de Radio-lijst.
+- Zenders met een onbeveiligde (http) stream worden in de web-versie niet meer verborgen: KinoX probeert ze via https. Biedt de zender dat niet aan, dan staat er een duidelijke melding.
+
 ## v2.10.0 — intro overslaan en live opnemen
 - **Intro overslaan** (series): in de eerste minuten van een aflevering verschijnt een knop \"Intro overslaan\" in beeld (toets **i**, of **OK** op de tv). Hij springt standaard 85 s vooruit (⚙ → instelbaar). Druk je meteen nog eens, dan gaat hij 10 s verder en onthoudt KinoX het intro-einde voor die serie; bij de volgende aflevering springt hij daar direct naartoe. In **mpv op Windows** werkt dezelfde toets **i** (met een hoofdstuk \"Intro/Opening\" springt mpv naar het einde daarvan).
 - **Live tv terugspoelen (Windows, mpv):** mpv bewaart standaard 512 MB aan live beeld in het geheugen, zodat je met de pijltjestoetsen terug kunt spoelen (⚙ → instelbaar, 0 = uit).

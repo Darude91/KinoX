@@ -9,6 +9,8 @@
   const CACHE_KEY = 'radio:nl:v1', CACHE_TTL = 6 * 3600e3, PAGE = 120;
   /** Reservelijst: alleen de grote landelijke zenders, voor als de database niet bereikbaar is. */
   const FALLBACK = [
+    ['Qmusic', 'https://icecast-qmusicnl-cdp.triple-it.nl/Qmusic_nl_live_96.mp3', 'pop,hits'],
+    ['SLAM!', 'https://stream.slam.nl/slam_mp3', 'dance,pop'],
     ['NPO Radio 1', 'https://icecast.omroep.nl/radio1-bb-mp3', 'nieuws,sport'],
     ['NPO Radio 2', 'https://icecast.omroep.nl/radio2-bb-mp3', 'pop,rock'],
     ['NPO 3FM', 'https://icecast.omroep.nl/3fm-bb-mp3', 'pop,alternatief'],
@@ -23,17 +25,40 @@
     ['BNR Nieuwsradio', 'https://stream.bnr.nl/bnr_mp3_128_03', 'nieuws'],
   ].map(([name, url, tags], i) => ({ id: 'fb' + i, name, url, tags: tags.split(','), icon: '', br: 0, codec: 'MP3', votes: 1000 - i, home: '' }));
 
+  /** Populaire commerciële zenders die altijd in de lijst horen te staan (chip "Populair"). q = zoekterm; url = reserve-stream voor als de database ze mist. */
+  const POP = [
+    { n: 'Qmusic', q: 'qmusic', url: 'https://icecast-qmusicnl-cdp.triple-it.nl/Qmusic_nl_live_96.mp3', tags: 'pop,hits' },
+    { n: 'Radio 538', q: '538', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO538.mp3', tags: 'pop,dance' },
+    { n: 'Sky Radio', q: 'sky radio', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/SKYRADIO.mp3', tags: 'pop' },
+    { n: 'Radio Veronica', q: 'veronica', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/VERONICA.mp3', tags: 'rock' },
+    { n: 'Radio 10', q: 'radio 10', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO10.mp3', tags: 'oldies' },
+    { n: 'SLAM!', q: 'slam', url: 'https://stream.slam.nl/slam_mp3', tags: 'dance,pop' },
+    { n: '100% NL', q: '100% nl', tags: 'nederlandstalig' },
+    { n: 'Qmusic Non-Stop', q: 'qmusic non', tags: 'pop,nonstop' },
+    { n: 'Sublime', q: 'sublime', tags: 'jazz,soul' },
+    { n: 'Joe', q: 'joe', tags: 'pop,rock' },
+    { n: 'Radio Decibel', q: 'decibel', tags: 'pop' },
+    { n: 'Arrow Classic Rock', q: 'arrow', tags: 'rock,classic rock' },
+    { n: 'KINK', q: 'kink', tags: 'alternatief,rock' },
+    { n: 'Classic NL', q: 'classic nl', tags: 'klassiek' },
+    { n: 'NPO Radio 2', q: 'radio 2', tags: 'pop,rock' },
+    { n: 'NPO 3FM', q: '3fm', tags: 'pop,alternatief' },
+    { n: 'BNR Nieuwsradio', q: 'bnr', tags: 'nieuws' },
+  ];
+  const EXTRA_KEY = 'radio:nl:extra:v1';
+
   const favs = () => LS.get('radioFav', []);             // [{id,name,url,icon,tags}]
   const recent = () => LS.get('radioRecent', []);
   const isFav = id => favs().some(s => s.id === id);
   const slim = s => ({ id: s.id, name: s.name, url: s.url, icon: s.icon, tags: s.tags, br: s.br, codec: s.codec, home: s.home });
 
-  let all = [], loaded = false, loading = false, usedFallback = false, hidHttp = 0;
+  let rawMain = [], all = [], loaded = false, loading = false, usedFallback = false, hidHttp = 0;
   let filter = 'all', q = '', shown = PAGE, list = [];
   let cur = null, hls = null, state_ = 'idle';           // idle | loading | playing | paused | error
-  let audio = null;
+  let audio = null, upgraded = false;
 
   const normName = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const wordHit = (name, q) => (' ' + normName(name) + ' ').includes(' ' + normName(q) + ' ');
   const initials = n => (String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('') || '?').toUpperCase();
   const hue = n => { let h = 0; for (const c of String(n)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
@@ -71,20 +96,55 @@
         catch (e) { if (stale) raw = stale; else throw e; }
       }
       usedFallback = false;
-      const seen = new Set(), out = [];
-      for (const s of raw) {
-        const m = mapStation(s); if (!m || !m.name) continue;
-        const k = normName(m.name) + '|' + m.url.replace(/^https?:\/\//, '').replace(/[?#].*$/, ''); if (seen.has(k)) continue; seen.add(k);
-        out.push(m);
-      }
-      all = out;
+      const ex = await IDB.get('http', EXTRA_KEY);
+      rawMain = raw; all = assemble(raw, ex && Array.isArray(ex.v) ? ex.v : []);
     } catch (e) {
       all = FALLBACK; usedFallback = true;
     } finally { loading = false; }
     loaded = true; build(); setMsg('');
+    if (!usedFallback) topUp();
+  }
+  /** Database + aanvullingen samenvoegen; ontbrekende grote zenders krijgen een reserve-stream; populaire zenders worden gemarkeerd. */
+  function assemble(raw, extra) {
+    const seen = new Set(), out = [];
+    for (const s of raw.concat(extra || [])) {
+      const m = mapStation(s); if (!m || !m.name) continue;
+      const k = normName(m.name) + '|' + m.url.replace(/^https?:\/\//, '').replace(/[?#].*$/, ''); if (seen.has(k)) continue; seen.add(k);
+      out.push(m);
+    }
+    for (const p of POP) if (p.url && !out.some(s => wordHit(s.name, p.q))) out.push({ id: 'pop-' + normName(p.n).replace(/ /g, '-'), name: p.n, url: p.url, icon: '', br: 96, codec: 'MP3', tags: (p.tags || 'pop').split(','), votes: 5000, home: '', fixed: true });
+    out.sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    POP.forEach((p, i) => { const c = out.find(s => normName(s.name) === normName(p.n)) || out.find(s => wordHit(s.name, p.q)); if (c && !c.pop) c.pop = i + 1; });
+    return out;
+  }
+  async function fetchJson(path) {
+    let err;
+    for (const m of MIRRORS) {
+      try { const r = await withTimeout(fetch(px(m + path), { cache: 'no-store' }), 8000); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+      catch (e) { err = e; }
+    }
+    throw err || new Error('geen verbinding');
+  }
+  /** Ontbreekt een populaire zender in de lijst (bijv. Qmusic), zoek hem dan op naam in de database, ook buiten de standaardlijst. */
+  async function topUp() {
+    try {
+      const c = await IDB.get('http', EXTRA_KEY), fresh = c && Date.now() - c.t < CACHE_TTL;
+      const missing = POP.filter(p => !all.some(s => !s.fixed && wordHit(s.name, p.q)));
+      if (!missing.length || fresh) return;
+      let extra = c && Array.isArray(c.v) ? c.v : [];
+      const res = await Promise.allSettled(missing.map(p => fetchJson('stations/search?name=' + encodeURIComponent(p.q) + '&hidebroken=true&order=votes&reverse=true&limit=10')));
+      const have = new Set(extra.map(x => x.stationuuid));
+      res.forEach((r, i) => {
+        if (r.status !== 'fulfilled' || !Array.isArray(r.value)) return;
+        for (const x of r.value.filter(x => x && x.countrycode === 'NL' && wordHit(x.name, missing[i].q)).slice(0, 3)) if (!have.has(x.stationuuid)) { have.add(x.stationuuid); extra.push(x); }
+      });
+      IDB.set('http', EXTRA_KEY, { v: extra, t: Date.now() });
+      const next = assemble(rawMain, extra);
+      if (next.length !== all.length) { all = next; build(); }
+    } catch {}
   }
   /** In een https-pagina (web-versie) blokkeert de browser http-streams; in de apps kan alles. */
-  const playable = s => ENV.native || !ENV.https || /^https:/i.test(s.url);
+  const playable = () => true;   // http-streams in de web-versie worden bij het afspelen via https geprobeerd (zie play)
 
   // ---------- Lijst ----------
   const view = () => $('#radioView'), grid = () => $('#rdGrid');
@@ -96,13 +156,14 @@
   function chips() {
     const t = usedFallback ? [] : topTags();
     const mk = (id, label) => `<button class="yt-chip${filter === id ? ' on' : ''}" data-rdf="${esc(id)}">${esc(label)}</button>`;
-    $('#rdChips').innerHTML = mk('all', 'Alle zenders') + mk('fav', '★ Favorieten' + (favs().length ? ' (' + favs().length + ')' : '')) + (recent().length ? mk('recent', 'Recent') : '') + t.map(x => mk('tag:' + x, x.charAt(0).toUpperCase() + x.slice(1))).join('');
+    $('#rdChips').innerHTML = (usedFallback ? '' : mk('pop', '⭐ Populair')) + mk('all', 'Alle zenders') + mk('fav', '★ Favorieten' + (favs().length ? ' (' + favs().length + ')' : '')) + (recent().length ? mk('recent', 'Recent') : '') + t.map(x => mk('tag:' + x, x.charAt(0).toUpperCase() + x.slice(1))).join('');
   }
   function build() {
     hidHttp = 0;
     let src;
     if (filter === 'fav') src = favs();
     else if (filter === 'recent') src = recent();
+    else if (filter === 'pop') src = all.filter(s => s.pop).sort((a, b) => a.pop - b.pop);
     else { src = all; if (filter.startsWith('tag:')) { const t = filter.slice(4); src = src.filter(s => s.tags.includes(t)); } }
     const qq = normName(q);
     if (qq) src = src.filter(s => normName(s.name).includes(qq) || s.tags.some(t => t.includes(qq)));
@@ -145,7 +206,7 @@
   }
   function killHls() { if (hls) { try { hls.destroy(); } catch {} hls = null; } }
   function fail() {
-    if (!cur) return; set('error'); toast('Deze zender speelt nu niet: ' + cur.name, 3200);
+    if (!cur) return; set('error'); toast(upgraded ? cur.name + ' biedt geen beveiligde (https) stream aan en speelt daarom niet in de browser — in de Android- en Windows-app wel' : 'Deze zender speelt nu niet: ' + cur.name, upgraded ? 6000 : 3200);
   }
   function play(s) {
     if (!s) return;
@@ -153,9 +214,10 @@
     // het videoscherm en de radio tegelijk is nooit de bedoeling
     try { const v = $('#video'); if (v && !v.paused) v.pause(); } catch {}
     cur = s; set('loading');
+    upgraded = !ENV.native && ENV.https && /^http:/i.test(s.url);
     LS.set('radioRecent', [slim(s), ...recent().filter(x => x.id !== s.id)].slice(0, 20));
     if (!/^fb/.test(s.id)) fetch(px(MIRRORS[0] + 'url/' + encodeURIComponent(s.id)), { cache: 'no-store' }).catch(() => {});   // telt mee voor de populariteit in de database (aanbevolen door Radio Browser)
-    const url = s.url, isM3u8 = /\.m3u8(\?|$)/i.test(url) || s.hls;
+    const url = upgraded ? 'https:' + s.url.slice(5) : s.url, isM3u8 = /\.m3u8(\?|$)/i.test(url) || s.hls;
     try {
       if (isM3u8 && window.Hls && Hls.isSupported() && !ENV.nativeHls) {
         hls = new Hls({ lowLatencyMode: false, enableWorker: true });
