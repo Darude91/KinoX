@@ -18,7 +18,9 @@
     <button data-tab="film" class="active">Films</button>
     <button data-tab="series">Series</button>
     <button data-tab="live" hidden>Live TV</button>
+    <button data-tab="free" hidden>Gratis</button>
     <button data-tab="hist">Laatst gekeken</button>
+    <button data-tab="yt">YouTube</button>
   </nav>
   <div class="search"><input id="q" type="search" placeholder="Zoeken…" autocomplete="off"></div>
   <div class="langwrap">
@@ -47,6 +49,23 @@
   <div id="rows"></div>
   <div class="empty" id="empty" hidden></div>
 </main>
+
+<!-- YouTube (officiële Data API + officiële speler) -->
+<div class="overlay" id="ytView" hidden>
+  <div class="ov-head"><button class="iconbtn" data-close>←</button><h2>YouTube</h2></div>
+  <div class="yt-tools">
+    <input id="ytQ" type="search" placeholder="Zoeken op YouTube… (of plak een link)" autocomplete="off" enterkeyhint="search">
+    <div class="yt-url"><input id="ytUrl" type="url" placeholder="Plak een YouTube-link" autocomplete="off"><button class="btn" id="ytGo" type="button">▶ Kijken</button></div>
+  </div>
+  <div class="yt-chips" id="ytChips"></div>
+  <div class="yt-msg" id="ytMsg" hidden></div>
+  <div class="yt-grid" id="ytGrid"></div>
+  <div class="gmore"><button class="btn" id="ytMore" type="button" hidden>Meer tonen</button></div>
+</div>
+<div class="overlay yt-player" id="ytPlayer" hidden>
+  <div class="ov-head"><button class="iconbtn" id="ytPClose" title="Sluiten">←</button><h2 id="ytPTitle"></h2><a class="btn yt-open" id="ytOpen" target="_blank" rel="noopener">Openen op YouTube</a></div>
+  <iframe id="ytFrame" title="YouTube-speler" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</div>
 
 <!-- Raster (alles van één rij / zoekresultaten) -->
 <div class="overlay" id="gridView" hidden>
@@ -130,6 +149,12 @@
   <div class="modal-card settings">
     <button class="iconbtn close" data-close>✕</button>
     <h2>Instellingen</h2>
+
+    <h3>YouTube</h3>
+    <label class="toggle"><span style="flex:1">API-sleutel<small>Gratis bij Google Cloud: maak een project, zet “YouTube Data API v3” aan en maak een API-sleutel. Zonder sleutel kun je wel links plakken en kijken.</small></span></label>
+    <input id="setYtKey" type="password" placeholder="YouTube Data API-sleutel" autocomplete="off" spellcheck="false">
+    <label class="toggle"><span style="flex:1">Land voor “Populair”</span>
+      <select id="setYtRegion" class="sel" style="width:auto;margin:0"><option>NL</option><option>BE</option><option>DE</option><option>FR</option><option>GB</option><option>US</option><option>ES</option><option>IT</option></select></label>
 
     <h3>Weergave</h3>
     <label class="toggle"><span style="flex:1">Kleurthema<small>Accentkleur van knoppen, tabs en randen</small></span>
@@ -241,5 +266,6 @@
 <script src="vendor/hls.min.js"></script>
 <script src="build.js"></script>
 <script src="app.js"></script>
+<script src="youtube.js"></script>
 </body>
 </html>

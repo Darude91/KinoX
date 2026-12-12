@@ -55,7 +55,17 @@ const BUILTIN = [
   { id: 'iptv-be', name: 'iptv-org · België', desc: 'Gratis Belgische zenders (Live TV)', type: 'm3u', tab: 'live', url: 'https://iptv-org.github.io/iptv/countries/be.m3u', on: false },
   { id: 'archive-films', name: 'Internet Archive · Films', desc: 'Duizenden rechtenvrije speelfilms (on demand)', type: 'archive', tab: 'film', on: true },
   { id: 'archive-tv', name: 'Internet Archive · Series', desc: 'Klassieke tv-series en tekenfilms (on demand)', type: 'archive', tab: 'series', on: true },
+  { id: 'peertube-tv', name: 'PeerTube · Tekenfilms & kinderseries', desc: 'Gratis video\'s met Creative Commons-licentie (via SepiaSearch)', type: 'peertube', tab: 'series', on: true },
+  { id: 'peertube-film', name: 'PeerTube · Korte & lange films', desc: 'Gratis films met Creative Commons-licentie (via SepiaSearch)', type: 'peertube', tab: 'film', on: true },
 ];
+
+// PeerTube (open, gedecentraliseerd videonetwerk): alleen video's met een Creative Commons-licentie (1–7), zonder NSFW
+const PT_SEARCH = 'https://sepiasearch.org/api/v1/search/videos';
+const PT_ROWS = {
+  series: [['Tekenfilms', 'tekenfilm'], ['Cartoons', 'cartoon'], ['Kinderseries', 'kinderserie'], ['Animatie', 'animation'], ['Voor kinderen', 'kids'], ['Sprookjes', 'sprookje fairy tale']],
+  film: [['Animatiefilms', 'animated film'], ['Open films', 'open movie'], ['Korte films', 'short film'], ['Speelfilms', 'full movie']],
+};
+const PT_MIN = { series: 120, film: 900 };   // minimale duur in seconden
 
 const ARCHIVE_ROWS = {
   film: [
@@ -412,7 +422,7 @@ function toggleFav(it) {
 }
 function refreshFav() {
   for (const [kind, title] of [['film', 'Mijn lijst'], ['series', 'Mijn lijst'], ['live', 'Favoriete zenders']]) {
-    const items = favList.filter(f => f.kind === kind).map(f => ({ ...f, uid: 'f' + hashStr(histKey(f)), tab: kind }));
+    const items = favList.filter(f => f.kind === kind).map(f => ({ ...f, uid: 'f' + hashStr(histKey(f)), tab: kind, dup: true }));
     addRow({ id: 'fav-' + kind, tab: kind, title, items, src: 'fav' });
   }
 }
@@ -605,6 +615,29 @@ function addRow(row) {
   row.ver = (row.ver || 0) + 1;
   state.rows.push(row);
   scheduleRender();
+  if (!['cw', 'hist', 'fav', 'top'].includes(row.src)) topSoon();
+}
+
+// ---------- Top 10 (zoals Netflix): per tabblad de hoogst gewaardeerde titels, met grote cijfers ----------
+let topTimer = 0, topSig = '';
+const topSoon = () => { clearTimeout(topTimer); topTimer = setTimeout(refreshTop, 1800); };
+function refreshTop() {
+  const eligible = state.rows.filter(r => (r.tab === 'film' || r.tab === 'series') && !['cw', 'hist', 'fav', 'top'].includes(r.src));
+  const sig = eligible.length + ':' + eligible.reduce((n, r) => n + r.items.length, 0);
+  if (sig === topSig) return; topSig = sig;
+  for (const kind of ['film', 'series']) {
+    const seen = new Map();
+    for (const r of eligible) if (r.tab === kind) for (const it of r.items) {
+      if (it.kind !== kind || !it.poster || !it.rating10 || it.rating10 < 6) continue;
+      const k = pfKey(it); if (!seen.has(k)) seen.set(k, it);
+    }
+    const sc = it => it.rating10 + (it.votes || it.pop ? Math.log10(1 + (it.votes || it.pop)) * 0.8 : 0);
+    const top = [...seen.values()].sort((a, b) => sc(b) - sc(a)).slice(0, 10);
+    const rowId = 'top-' + kind;
+    if (top.length < 5) { if (state.rows.some(r => r.id === rowId)) { state.rows = state.rows.filter(r => r.id !== rowId); scheduleRender(); } continue; }
+    addRow({ id: rowId, tab: kind, title: 'Top 10 ' + (kind === 'film' ? 'films' : 'series'), src: 'top',
+      items: top.map((it, i) => ({ ...it, uid: 'top' + it.uid, topRank: i + 1, dup: true })) });
+  }
 }
 
 let iptvLangMap = null, iptvLangsApplied = false;
@@ -681,7 +714,7 @@ function archiveItem(d, tab) {
   const id = d.identifier;
   const desc = Array.isArray(d.description) ? d.description.join('\n') : (d.description || '');
   return {
-    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab, src: tab === 'film' ? 'archive-films' : 'archive-tv',
+    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab: 'free', src: tab === 'film' ? 'archive-films' : 'archive-tv',
     srcName: 'Internet Archive', title: String(Array.isArray(d.title) ? d.title[0] : d.title || id), year: yearFrom(d.year),
     rating10: d.avg_rating ? Math.round(+d.avg_rating * 20) / 10 : null, votes: +d.num_reviews || 0, pop: +d.downloads || 0,
     genres: uniq([].concat(d.subject || []).flatMap(x => String(x).split(/[;,]/)).map(g => g.trim().toLowerCase()).filter(g => g.length > 2 && g.length < 24)).slice(0, 6),
@@ -693,7 +726,7 @@ function archiveItem(d, tab) {
 async function loadArchive(tab, srcId) {
   const defs = ARCHIVE_ROWS[tab];
   const buildRow = async ([title, q], i) => {
-    const row = { id: `${srcId}-${i}`, tab, title: `${title} · gratis`, items: [], src: srcId, page: 0, total: 0 };
+    const row = { id: `${srcId}-${i}`, tab: 'free', title: `${title} · gratis`, items: [], src: srcId, page: 0, total: 0 };
     const add = docs => {
       const seen = new Set(row.items.map(x => x.archiveId));
       const fresh = docs.filter(d => d && d.identifier && !seen.has(d.identifier)).map(d => archiveItem(d, tab));
@@ -730,6 +763,53 @@ async function loadArchive(tab, srcId) {
   // max 3 zoekopdrachten tegelijk (archive.org is traag en Android TV heeft weinig geheugen)
   let next = 0;
   await Promise.all([0, 1, 2].map(async () => { while (next < defs.length) { const i = next++; await buildRow(defs[i], i); } }));
+}
+
+function ptSearchURL(q, tab, start) {
+  const p = new URLSearchParams({ search: q, count: '40', start: String(start), sort: '-views', nsfw: 'false', isLive: 'false', durationMin: String(PT_MIN[tab] || 120) });
+  for (let i = 1; i <= 7; i++) p.append('licenceOneOf', String(i));
+  return PT_SEARCH + '?' + p;
+}
+function ptItem(v, tab, srcId) {
+  const host = (v.channel && v.channel.host) || (v.account && v.account.host) || '';
+  return {
+    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab: 'free', src: srcId, srcName: 'PeerTube', title: String(v.name || 'Video'),
+    year: yearFrom(v.publishedAt), pop: +v.views || 0, desc: String(v.description || '').trim(), genres: ['Animatie'],
+    poster: v.thumbnailUrl || v.previewUrl || '', ptHost: host, ptId: v.uuid, ptLicence: v.licence && v.licence.label || '',
+    langs: [(v.language && v.language.id) || 'und'], dur: v.duration ? Math.round(v.duration / 60) : 0,
+  };
+}
+const ptCache = new Map();
+/** Haalt de afspeelbare bestanden van één PeerTube-video op bij de instantie waar hij staat */
+async function ptSource(it) {
+  const key = it.ptHost + '/' + it.ptId;
+  if (ptCache.has(key)) return ptCache.get(key);
+  const v = await http(`https://${it.ptHost}/api/v1/videos/${encodeURIComponent(it.ptId)}`, { type: 'json', timeout: 15000 });
+  const mp4 = (v.files || []).filter(f => f.fileUrl).sort((a, b) => ((a.resolution && a.resolution.id) || 0) - ((b.resolution && b.resolution.id) || 0));
+  const good = mp4.filter(f => ((f.resolution && f.resolution.id) || 0) <= 1080);   // grootste ≤1080p
+  const file = good[good.length - 1] || mp4[0];
+  const hls = (v.streamingPlaylists || []).find(x => x.playlistUrl);
+  const url = file ? file.fileUrl : hls ? hls.playlistUrl : '';
+  const res = { url, desc: v.description || '', licence: (v.licence && v.licence.label) || '' };
+  if (url) ptCache.set(key, res);
+  return res;
+}
+async function loadPeerTube(tab, srcId) {
+  const defs = PT_ROWS[tab] || [];
+  await Promise.all(defs.map(async ([title, q], i) => {
+    const row = { id: `${srcId}-${i}`, tab: 'free', title: `${title} · PeerTube`, items: [], src: srcId, page: 0, total: 0, start: 0 };
+    row.more = async () => {
+      if (row.done) return;
+      const j = await httpIndex(ptSearchURL(q, tab, row.start), { type: 'json' });
+      const seen = new Set(row.items.map(x => x.ptId));
+      const list = (j.data || []).filter(v => v && v.uuid && !seen.has(v.uuid) && ((v.channel && v.channel.host) || (v.account && v.account.host)));
+      row.items.push(...list.map(v => ptItem(v, tab, srcId)));
+      row.start += (j.data || []).length; row.total = j.total || row.total;
+      row.done = !(j.data || []).length || row.start >= row.total;
+      row.ver = (row.ver || 0) + 1; scheduleRender();
+    };
+    try { await row.more(); if (row.items.length) addRow(row); } catch (e) { console.warn('peertube', title, e); }
+  }));
 }
 
 // Genre-rijen: items uit de genre-gegevens van de provider gegroepeerd, zodat series net als films
@@ -876,6 +956,7 @@ async function loadAll() {
   for (const b of BUILTIN) {
     if (!state.settings.builtin[b.id]) continue;
     if (b.type === 'm3u') jobs.push(track(b.name, () => loadBuiltinM3U(b)).catch(e => console.warn(b.id, e)));
+    else if (b.type === 'peertube') jobs.push(track(b.name, () => loadPeerTube(b.tab, b.id)).catch(e => console.warn(b.id, e)));
     else jobs.push(track(b.name, () => loadArchive(b.tab, b.id)).catch(e => console.warn(b.id, e)));
   }
   for (const s of state.subs) if (s.enabled !== false) jobs.push(loadSub(s));
@@ -965,8 +1046,10 @@ function cardHTML(it) {
   const img = it.poster ? (it.logo ? `<img loading="lazy" decoding="async" src="${esc(it.poster)}" alt="">` : imgTag(it.poster, 300, 1.5)) : '';
   const np = !it.poster && (it.kind === 'film' || it.kind === 'series');
   const prog = it.cwProg != null ? it.cwProg : (it.kind === 'film' && it.url ? progOf(it.url) : 0), seen = it.kind === 'film' && it.url && isDone(it.url);
-  return `<button class="card${it.kind === 'live' ? ' wide' : ''}${it.logo ? ' logo' : ''}" data-uid="${it.uid}"${np ? ' data-np="1"' : ''}>
-    <div class="thumb" data-title="${esc(it.title)}">${img || placeholder(it.title)}
+  const fresh = !seen && !it.sub && it.kind !== 'live' && it.added > 1e9 && Date.now() / 1000 - it.added < 14 * 86400;
+  return `<button class="card${it.kind === 'live' ? ' wide' : ''}${it.logo ? ' logo' : ''}${it.topRank ? ' top' : ''}" data-uid="${it.uid}"${np ? ' data-np="1"' : ''}>
+    <div class="thumb" data-title="${esc(it.title)}"${it.topRank ? ` data-rank="${it.topRank}"` : ''}>${img || placeholder(it.title)}
+      ${fresh ? '<span class="badge new">NIEUW</span>' : ''}
       ${it.kind === 'live' ? '<span class="badge live">LIVE</span>' : ''}${it.kind === 'live' && it.xid != null ? '<span class="epgb" data-epgb title="Programmagids / terugkijken">📅</span>' : ''}
       ${it.sub ? '<span class="badge sub">ABO</span>' : ''}${seen ? '<span class="badge seen">✓ Gezien</span>' : ''}
       ${prog > 0 ? `<span class="prog"><b style="width:${Math.round(prog * 100)}%"></b></span>` : ''}
@@ -1001,7 +1084,7 @@ const itemIndex = new Map();
 const langOk = it => { const sel = state.settings.langs || []; return !sel.length || (it.langs || ['und']).some(l => sel.includes(l)); };
 const matches = it => langOk(it) && (!state.q || it.title.toLowerCase().includes(state.q));
 const rowItems = r => r.items.filter(matches);
-const rank = r => (r.src === 'cw' ? -1 : r.src === 'fav' ? -0.5 : r.sub ? 0 : r.src.startsWith('archive') ? 1 : 2);
+const rank = r => (r.src === 'cw' ? -1 : r.src === 'fav' ? -0.5 : r.src === 'top' ? -0.4 : r.sub ? 0 : r.src.startsWith('archive') ? 1 : 2);
 
 // Alleen wat in beeld komt wordt getekend.
 const rowIO = new IntersectionObserver(entries => {
@@ -1035,7 +1118,7 @@ function startHeroTimer() {
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-surprise]'); if (!b) return;
   const pool = [];
-  for (const r of state.rows) if (r.tab === state.tab && !['cw', 'hist', 'fav'].includes(r.src)) for (const it of rowItems(r)) if (it.kind !== 'live' && it.poster) pool.push(it);
+  for (const r of state.rows) if (r.tab === state.tab && !['cw', 'hist', 'fav', 'top'].includes(r.src)) for (const it of rowItems(r)) if (it.kind !== 'live' && it.poster) pool.push(it);
   if (!pool.length) { toast('Nog niets om uit te kiezen'); return; }
   openDetail(pool[Math.floor(Math.random() * pool.length)]);
 });
@@ -1094,6 +1177,9 @@ function render() {
   for (const r of state.rows) for (const it of r.items) itemIndex.set(it.uid, it);
   const hasLive = state.rows.some(r => r.tab === 'live');
   $('#tabs [data-tab=live]').hidden = !hasLive;
+  const hasFree = state.rows.some(r => r.tab === 'free');
+  $('#tabs [data-tab=free]').hidden = !hasFree;
+  if (state.tab === 'free' && !hasFree) state.tab = 'film';
   if (state.tab === 'live' && !hasLive) state.tab = 'film';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
 
@@ -1128,7 +1214,7 @@ function render() {
   else if (!heroUid || !itemIndex.has(heroUid)) {
     const picks = [];
     for (const rec of rowRecs.values()) {
-      if (rec.r.src === 'cw' || rec.r.src === 'hist' || rec.r.src === 'fav') continue;
+      if (['cw', 'hist', 'fav', 'top'].includes(rec.r.src)) continue;
       const i = rec.list.find(x => x.kind !== 'live' && x.poster && !picks.includes(x)); if (i) picks.push(i);
       if (picks.length >= 6) break;
     }
@@ -1406,7 +1492,16 @@ async function openDetail(it) {
     btn('Kopieer link', '', () => navigator.clipboard.writeText(url).then(() => toast('Link gekopieerd'), () => prompt('Stream-URL', url)));
   };
 
-  if (it.archiveId) {
+  if (it.ptId) {
+    $('#dEpisodes').innerHTML = '<div class="loading">Video ophalen…</div>';
+    try {
+      const r = await ptSource(it);
+      if (!r.url) throw new Error('geen video');
+      if (!it.desc && r.desc) $('#dDesc').textContent = r.desc.replace(/<[^>]+>/g, ' ');
+      $('#dEpisodes').innerHTML = r.licence ? `<div class="loading">Licentie: ${esc(r.licence)} · bron: ${esc(it.ptHost)}</div>` : '';
+      addPlay(r.url);
+    } catch { $('#dEpisodes').innerHTML = '<div class="loading">Deze video is niet afspeelbaar (de server reageert niet of staat downloads niet toe).</div>'; }
+  } else if (it.archiveId) {
     $('#dEpisodes').innerHTML = '<div class="loading">Bestanden ophalen…</div>';
     try {
       const { list, meta: m } = await archiveFiles(it.archiveId);
@@ -2229,6 +2324,7 @@ async function installNova() {
     toast('Rond de installatie af en kom daarna terug naar KinoX: films en live tv openen dan in MPVNova', 10000);
   } catch (e) { toast((e && e.message) || 'MPVNova installeren mislukt', 9000); }
 }
+let forceEmbed = false;     // eenmalig: start nu de ingebouwde mpv (vangnet als de losse app niet wil)
 async function openExternal(url, title = '', ctx = null, fromStart = false) {
   const m = extMode(), list = extQueue(url, title, ctx);
   if (ctx && ctx.it) { noteStart(ctx.it, ctx.eps, list[0].url); refreshHist(); }
@@ -2247,7 +2343,8 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
   }
   if (m === 'android' && ENV.cap) {
     await refreshDevInfo();
-    const pkg = androidPkg(), plug = extPlugin();
+    const pkg = forceEmbed ? MPV_EMBED : androidPkg(), plug = extPlugin();
+    forceEmbed = false;
     if (!plug) return toast('Externe speler niet beschikbaar in deze versie');
     if (pkg !== MPV_EMBED) toast('Openen in ' + extName() + '…', 1800);
     try {
@@ -2291,6 +2388,10 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
         const where = pkg === MPVNOVA_PKG ? 'de downloadpagina op GitHub' : 'de Play Store';
         if (confirm(`${extName()} lijkt niet geïnstalleerd of wil dit adres niet openen.\n(${(e && e.message) || code})\n\nOK = ${where} openen om te installeren.\nAnnuleren = nu afspelen met de webspeler.`)) plug.openStore({ package: pkg }).catch(() => {});
         else play(url, title, ctx && ctx.it, ctx && ctx.eps, ctx && (ctx.cur || url), ctx && ctx.zap, fromStart);
+      } else if (pkg && pkg !== MPV_EMBED && state.settings.ext.app === 'auto' && embedOK() && (code === 'OPEN_FAILED' || !code)) {
+        // de losse mpv-app wil de stream niet openen of start niet: vangnet = de ingebouwde mpv
+        toast(`${extName()} startte niet — verder in de ingebouwde mpv`, 4000);
+        forceEmbed = true; return openExternal(url, title, ctx, fromStart);
       } else if (pkg && code === 'OPEN_FAILED') {
         // speler is er wel, maar wil dit adres niet via een gericht verzoek: laat Android een speler kiezen
         toast(`${extName()} wil deze stream niet direct openen — kies een speler\n(${(e && e.message) || code})`, 7000);
@@ -2621,23 +2722,25 @@ function zapListFor(cardEl, it) {
 }
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab === 'yt') { if (window.kxYouTube) window.kxYouTube.open(); return; }
   state.tab = b.dataset.tab; window.scrollTo(0, 0); render();
 });
 let qT; $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 200); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' && e.key !== 'GoBack' && e.key !== 'BrowserBack') return;
+  if (!$('#ytPlayer').hidden) { window.kxYouTube.stop(); return; }
   if (!$('#castPick').hidden) { closeLayer($('#castPick')); return; }
   if (!$('#epgView').hidden) { closeLayer($('#epgView')); return; }
   if (!$('#player').hidden) { if (!$('#pList').hidden) return closeZapList(); return stopPlayback(); }
   if (!$('#catPop').hidden) { $('#catPop').hidden = true; $('#btnCats').focus({ preventScroll: true }); return; }
   if (!$('#langPop').hidden) { $('#langPop').hidden = true; $('#btnLang').focus({ preventScroll: true }); return; }
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'gridView', 'dlView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'gridView', 'dlView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
 });
 // Android terugknop (Capacitor)
 document.addEventListener('backbutton', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 if (ENV.cap && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
   window.Capacitor.Plugins.App.addListener('backButton', () => {
-    const open = !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'gridView', 'dlView'].some(id => !$('#' + id).hidden);
+    const open = !$('#ytPlayer').hidden || !$('#ytView').hidden || !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'gridView', 'dlView'].some(id => !$('#' + id).hidden);
     if (open) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); else window.Capacitor.Plugins.App.exitApp();
   });
 }
@@ -2704,12 +2807,13 @@ function returnFocus(id) { if ((isTV() || kbUsed) && retKeys[id]) restoreFocus(r
 function closeLayer(el) { if (!el) return; el.hidden = true; returnFocus(el.id); }
 
 function activeLayer() {
+  if (!$('#ytPlayer').hidden) return $('#ytPlayer');
   if (!$('#castPick').hidden) return $('#castPick');
   if (!$('#epgView').hidden) return $('#epgView');
   if (!$('#player').hidden) return $('#pList').hidden ? $('#player') : $('#pList');
   if (!$('#catPop').hidden) return $('#catPop');
   if (!$('#langPop').hidden) return $('#langPop');
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'gridView', 'dlView']) if (!$('#' + id).hidden) return $('#' + id);
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'gridView', 'dlView']) if (!$('#' + id).hidden) return $('#' + id);
   return document.body;
 }
 /** Ruimtelijke navigatie met pijltjes/D-pad: ga naar het dichtstbijzijnde element in die richting. */

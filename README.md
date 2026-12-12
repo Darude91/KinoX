@@ -5,6 +5,20 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
+## v2.7.0 — YouTube
+- Nieuw tabblad **YouTube**: zoeken, populaire video's (per land) en categorieën (Muziek, Games, Nieuws, …), recent bekeken, en een **link plakken om direct te kijken** (werkt zonder sleutel).
+- Gebruikt alleen de officiële wegen: de **YouTube Data API v3** (jouw eigen gratis sleutel, ⚙ → YouTube) en de **officiële ingebouwde YouTube-speler**. Geen losse streams of downloads.
+- Een zoekopdracht kost 100 van de 10.000 gratis punten per dag; resultaten worden 30 minuten bewaard om quotum te sparen.
+- Staat een video geen insluiten toe, dan gebruik je "Openen op YouTube" in de speler.
+- De terugknop / Esc sluit de speler. In de Windows-app krijgt de ingesloten speler een herkomst-header mee (anders meldt YouTube "fout 153").
+
+## v2.6.0 — meer streamingdienst-gevoel
+- **Top 10-rij** met grote cijfers (zoals Netflix) bovenaan Films en Series, op basis van beoordeling en populariteit uit al je bronnen.
+- **NIEUW-label** op titels die de afgelopen 14 dagen aan je aanbod zijn toegevoegd (als de bron dat doorgeeft, zoals Xtream).
+
+## v2.5.3 — ingebouwde mpv als vangnet
+De ingebouwde mpv (libmpv) blijft in de app als **reserve**: hij springt in als MPVNova / mpv for Android ontbreekt (na "Annuleren") of als de losse app de stream niet wil openen of niet start. Is de losse app er, dan blijft die altijd de eerste keus.
+
 ## v2.5.2 — altijd de echte mpv-app
 - **"Standaard" = de echte app, op elk Android-toestel:** tv → **MPVNova**, telefoon → **mpv for Android** (`is.xyz.mpv`). Niet meer de eigen ingebouwde speler van KinoX, die er anders uitzag.
 - **Ontbreekt de app?** KinoX biedt aan hem te installeren (MPVNova rechtstreeks van GitHub, mpv for Android via de Play Store). Alleen na "Annuleren" gebruikt hij voorlopig de ingebouwde mpv.
@@ -193,3 +207,9 @@ Streaming-look zoals Netflix, Disney+ en Prime:
 - **Telefoon:** tabbalk onderin (Films · Series · Live · Geschiedenis) en een compacte bovenbalk.
 - **Tv:** grotere teksten, witte focusrand met schaduw, gevulde hero-knop met oranje focus.
 - **Detailvenster:** grotere banner, witte hoofdknop, nettere chips.
+
+## 2.8.0
+- **PeerTube** als extra gratis bron (Films en Series): tekenfilms, cartoons, kinderseries, sprookjes en open films via SepiaSearch. Alleen video's met een Creative Commons-licentie, zonder NSFW. Aan/uit te zetten bij Instellingen → ingebouwde bronnen. De licentie en de bronserver staan in het detailvenster.
+
+## 2.8.1
+- **Nieuw tabblad "Gratis"**: Internet Archive en PeerTube staan nu apart van je Xtream/M3U-abonnementen. Films, Series en Live TV bevatten alleen nog je eigen bronnen (en de iptv-org-lijsten als je die aan hebt). Top 10, "Verras me" en Mijn lijst blijven op je eigen aanbod gebaseerd. YouTube heeft zijn eigen tab.

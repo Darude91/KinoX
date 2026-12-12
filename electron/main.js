@@ -28,6 +28,8 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'www', 'index.html'));
+  // De app draait vanaf een bestand (geen http-herkomst); YouTube's ingebouwde speler eist een herkomst (anders "fout 153")
+  win.webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/embed/*'] }, (d, cb) => { d.requestHeaders['Referer'] = 'https://kinox.app/'; cb({ requestHeaders: d.requestHeaders }); });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   // F11 = volledig scherm
   win.webContents.on('before-input-event', (e, input) => {
