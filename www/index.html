@@ -18,7 +18,6 @@
     <button data-tab="film" class="active">Films</button>
     <button data-tab="series">Series</button>
     <button data-tab="live" hidden>Live TV</button>
-    <button data-tab="free" hidden>Gratis</button>
     <button data-tab="hist">Laatst gekeken</button>
     <button data-tab="yt">YouTube</button>
     <button data-tab="radio">Radio</button>
@@ -195,6 +194,9 @@
     <h3>Ondertitels (OpenSubtitles)</h3>
     <p class="hint">Heeft een stream zelf geen ondertitels, dan zoekt KinoX Nederlands (anders Engels) bij <a href="https://www.opensubtitles.com/consumers" target="_blank" rel="noopener">opensubtitles.com</a>. Er zit al een standaardsleutel in; vul hier alleen iets in als je een eigen sleutel wilt gebruiken.</p>
     <input id="setOsKey" placeholder="Eigen OpenSubtitles-sleutel (optioneel)" autocomplete="off">
+    <p class="hint">Daarnaast zoekt KinoX bij <a href="https://subdl.com" target="_blank" rel="noopener">SubDL</a> en <a href="https://subsource.net" target="_blank" rel="noopener">SubSource</a> en kiest de ondertitel die het best bij dit bestand past (release, onderlinge vergelijking en filmduur). Ook hier zit al een standaardsleutel in.</p>
+    <input id="setSubdlKey" placeholder="Eigen SubDL-sleutel (optioneel)" autocomplete="off">
+    <input id="setSubsourceKey" placeholder="Eigen SubSource-sleutel (optioneel)" autocomplete="off" style="margin-top:8px">
     <label class="toggle"><input type="checkbox" id="setOsHash"><span>Ondertitel exact op bestand zoeken<small>KinoX leest 2 × 64 KB van de stream om de ondertitel te vinden die precies bij dit bestand hoort (minder uit de pas). Uit = alleen op titel zoeken.</small></span></label>
 
     <h3>Gratis bronnen</h3>
@@ -279,6 +281,7 @@
 <script src="vendor/hls.min.js"></script>
 <script src="build.js"></script>
 <script src="app.js"></script>
+<script src="subs.js"></script>
 <script src="youtube.js"></script>
 <script src="radio.js"></script>
 </body>

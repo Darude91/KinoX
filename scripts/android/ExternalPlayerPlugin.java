@@ -68,7 +68,7 @@ public class ExternalPlayerPlugin extends Plugin {
         }
 
         // Ondertitel (OpenSubtitles): MX/Just Player lezen "subs", VLC "subtitles_location"
-        String subUrl = call.getData() == null ? "" : call.getData().optString("subUrl", "");
+        String subUrl = subUrlOf(call);
         if (subUrl != null && !subUrl.isEmpty()) {
             Uri su = Uri.parse(subUrl);
             String subLang = call.getData() == null ? "" : call.getData().optString("subLang", "");
@@ -128,6 +128,17 @@ public class ExternalPlayerPlugin extends Plugin {
         else call.reject("geen speler gevonden die dit adres opent [" + describe(url, pkg, "alle typen") + "]", "OPEN_FAILED");
     }
 
+    /** Ondertitel-adres: een gewone link, of (subText) tekst uit een zip die KinoX zelf lokaal aanbiedt. */
+    private String subUrlOf(PluginCall call) {
+        if (call.getData() == null) return "";
+        String text = call.getData().optString("subText", "");
+        if (text != null && !text.isEmpty()) {
+            String u = SubServer.serve(text);
+            if (!u.isEmpty()) return u;
+        }
+        return call.getData().optString("subUrl", "");
+    }
+
     /** Pakketnaam waarmee de web-app om de ingebouwde mpv vraagt. */
     static final String EMBEDDED = "@mpv";
 
@@ -137,7 +148,7 @@ public class ExternalPlayerPlugin extends Plugin {
         i.putExtra("url", url);
         i.putExtra("title", title);
         i.putExtra("position", call.getData() == null ? 0L : call.getData().optLong("position", 0));
-        i.putExtra("subUrl", call.getString("subUrl", ""));
+        i.putExtra("subUrl", subUrlOf(call));
         i.putExtra("subLang", call.getString("subLang", ""));
         i.putExtra("live", Boolean.TRUE.equals(call.getBoolean("live", false)));
         i.putExtra("tv", isTv());

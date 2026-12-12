@@ -149,6 +149,6 @@ if bgx.exists():
 src = pathlib.Path(__file__).parent / 'android'
 jdir = root / 'app/src/main/java' / pathlib.Path(*app_id.split('.'))
 jdir.mkdir(parents=True, exist_ok=True)
-for name in ('ExternalPlayerPlugin.java', 'MpvActivity.java', 'CastPlugin.java', 'CastOptionsProvider.java', 'MainActivity.java'):
+for name in ('ExternalPlayerPlugin.java', 'MpvActivity.java', 'CastPlugin.java', 'CastOptionsProvider.java', 'MainActivity.java', 'SubServer.java'):
     (jdir / name).write_text((src / name).read_text(encoding='utf8').replace('__PKG__', app_id), encoding='utf8')
 print('Android TV-patch + externe-speler-plugin + ingebouwde mpv toegepast')

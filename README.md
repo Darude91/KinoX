@@ -7,6 +7,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 ## v2.9.0 — Radio
 - YouTube werkt nu direct: er zit een standaard-API-sleutel in de app (een eigen sleutel in ⚙ → YouTube gaat voor).
+- **Ondertitels uit drie bronnen:** naast OpenSubtitles zoekt KinoX nu ook bij **SubDL** en **SubSource** (standaardsleutels ingebouwd; eigen sleutels in ⚙ → Ondertitels). Ontbreekt of faalt een bron, dan gaat KinoX gewoon door met de rest.
+- **Ondertitel die aansluit bij wat er gezegd wordt:** exact op bestandshash (OpenSubtitles) → anders de release die bij jouw bestand past (bron, resolutie, groep) → onderlinge vergelijking van de beste kandidaten (begin en einde van de dialoog) → controle op filmduur, met correctie van 25 ↔ 23,976 fps. Wat dan nog afwijkt, zet je met − / + goed; dat wordt per titel onthouden.
+- Ondertitels uit zips worden ook doorgegeven aan Windows (mpv/VLC) en Android (MPVNova, mpv, MX, VLC; via een klein lokaal adres op het toestel zelf).
 - Nieuw tabblad **Radio** met **alle Nederlandse radiozenders** (landelijk, regionaal en lokaal), uit de gratis [Radio Browser](https://www.radio-browser.info)-database. Geen sleutel nodig.
 - Zoeken, genre-chips (Nieuws, Pop, Klassiek, …), **favorieten** (★) en **recent geluisterd**.
 - De radio speelt door als je het scherm sluit; een balkje onderin laat de zender zien met pauze, vorige/volgende en stop. Start je een film of zender, dan gaat de radio vanzelf stil.

@@ -161,6 +161,11 @@ ipcMain.handle('kd:openPlayer', async (evt, o) => {
   const base = path.basename(exe).toLowerCase();
   if (!multi && /^mpv/.test(base) && o.title) argv.unshift('--force-media-title=' + o.title);
   // Ondertitel van OpenSubtitles: mpv kan een URL aan; VLC heeft een bestand nodig
+  // Ondertitel uit een zip (SubDL/SubSource): KinoX geeft de tekst mee; wij zetten hem als bestand klaar
+  let subFile = '';
+  if (o.subText) {
+    try { subFile = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(subFile), { recursive: true }); fs.writeFileSync(subFile, String(o.subText), 'utf8'); o.subUrl = subFile; } catch { subFile = ''; }
+  }
   if (o.subUrl) {
     if (/^mpv/.test(base)) {
       // OpenSubtitles als terugval: een klein Lua-script kijkt 30 s na het starten of er een Nederlands spoor is en voegt anders de OpenSubtitles-ondertitel toe
@@ -183,7 +188,7 @@ ipcMain.handle('kd:openPlayer', async (evt, o) => {
     }
     else if (/^vlc/.test(base)) {
       try {
-        const r = await fetch(o.subUrl); if (r.ok) { const f = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); argv.unshift('--sub-file=' + f); }
+        if (subFile) argv.unshift('--sub-file=' + subFile); else { const r = await fetch(o.subUrl); if (r.ok) { const f = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); argv.unshift('--sub-file=' + f); } }
       } catch {}
     }
   }

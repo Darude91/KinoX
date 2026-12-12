@@ -714,7 +714,7 @@ function archiveItem(d, tab) {
   const id = d.identifier;
   const desc = Array.isArray(d.description) ? d.description.join('\n') : (d.description || '');
   return {
-    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab: 'free', src: tab === 'film' ? 'archive-films' : 'archive-tv',
+    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab, src: tab === 'film' ? 'archive-films' : 'archive-tv',
     srcName: 'Internet Archive', title: String(Array.isArray(d.title) ? d.title[0] : d.title || id), year: yearFrom(d.year),
     rating10: d.avg_rating ? Math.round(+d.avg_rating * 20) / 10 : null, votes: +d.num_reviews || 0, pop: +d.downloads || 0,
     genres: uniq([].concat(d.subject || []).flatMap(x => String(x).split(/[;,]/)).map(g => g.trim().toLowerCase()).filter(g => g.length > 2 && g.length < 24)).slice(0, 6),
@@ -726,7 +726,7 @@ function archiveItem(d, tab) {
 async function loadArchive(tab, srcId) {
   const defs = ARCHIVE_ROWS[tab];
   const buildRow = async ([title, q], i) => {
-    const row = { id: `${srcId}-${i}`, tab: 'free', title: `${title} · gratis`, items: [], src: srcId, page: 0, total: 0 };
+    const row = { id: `${srcId}-${i}`, tab, title: `${title} · gratis`, items: [], src: srcId, page: 0, total: 0 };
     const add = docs => {
       const seen = new Set(row.items.map(x => x.archiveId));
       const fresh = docs.filter(d => d && d.identifier && !seen.has(d.identifier)).map(d => archiveItem(d, tab));
@@ -773,7 +773,7 @@ function ptSearchURL(q, tab, start) {
 function ptItem(v, tab, srcId) {
   const host = (v.channel && v.channel.host) || (v.account && v.account.host) || '';
   return {
-    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab: 'free', src: srcId, srcName: 'PeerTube', title: String(v.name || 'Video'),
+    uid: uid(), kind: tab === 'film' ? 'film' : 'series', tab, src: srcId, srcName: 'PeerTube', title: String(v.name || 'Video'),
     year: yearFrom(v.publishedAt), pop: +v.views || 0, desc: String(v.description || '').trim(), genres: ['Animatie'],
     poster: v.thumbnailUrl || v.previewUrl || '', ptHost: host, ptId: v.uuid, ptLicence: v.licence && v.licence.label || '',
     langs: [(v.language && v.language.id) || 'und'], dur: v.duration ? Math.round(v.duration / 60) : 0,
@@ -797,7 +797,7 @@ async function ptSource(it) {
 async function loadPeerTube(tab, srcId) {
   const defs = PT_ROWS[tab] || [];
   await Promise.all(defs.map(async ([title, q], i) => {
-    const row = { id: `${srcId}-${i}`, tab: 'free', title: `${title} · PeerTube`, items: [], src: srcId, page: 0, total: 0, start: 0 };
+    const row = { id: `${srcId}-${i}`, tab, title: `${title} · PeerTube`, items: [], src: srcId, page: 0, total: 0, start: 0 };
     row.more = async () => {
       if (row.done) return;
       const j = await httpIndex(ptSearchURL(q, tab, row.start), { type: 'json' });
@@ -1177,9 +1177,6 @@ function render() {
   for (const r of state.rows) for (const it of r.items) itemIndex.set(it.uid, it);
   const hasLive = state.rows.some(r => r.tab === 'live');
   $('#tabs [data-tab=live]').hidden = !hasLive;
-  const hasFree = state.rows.some(r => r.tab === 'free');
-  $('#tabs [data-tab=free]').hidden = !hasFree;
-  if (state.tab === 'free' && !hasFree) state.tab = 'film';
   if (state.tab === 'live' && !hasLive) state.tab = 'film';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
 
@@ -1904,29 +1901,50 @@ async function osHashOf(url) {
   IDB.set('http', k, { v, t: Date.now() });
   return v;
 }
-/** Zoek ondertitels: eerst Nederlands (exact passend op bestandshash, dan op titel), pas als er helemaal geen Nederlands is Engels.
- *  Geeft { lang, fileId, cands: [{ fileId, lang, exact }] } of null; de lijst gebruikt "Andere ondertitel" in de webspeler. */
+/** Duur van de film in seconden als de webspeler die al weet (voor het controleren of de ondertitel past), anders 0. */
+const subDur = () => { const v = $('#video'); return v && isFinite(v.duration) && v.duration > 0 && !$('#player').hidden ? v.duration : 0; };
+/** Zoek ondertitels: eerst Nederlands, pas als er helemaal geen Nederlands is Engels.
+ *  Volgorde: exact passend op bestandshash (OpenSubtitles) → anders SubDL + SubSource + OpenSubtitles op titel, gerangschikt op
+ *  releasenaam, onderlinge overeenkomst en filmduur (zie subs.js). Geeft { lang, fileId, cands } of null; "Andere ondertitel" bladert door cands. */
 async function osFind(it, se, url) {
-  const title = cleanTitle(it.title), hash = await osHashOf(url);
+  const title = cleanTitle(it.title), hash = await osHashOf(url), dur = subDur(), fileName = window.kxSubs ? kxSubs.fileNameOf(url) : '';
   const files = j => (j.data || []).filter(d => d.attributes && d.attributes.files && d.attributes.files[0]);
+  let limit = null;
   for (const lang of ['nl', 'en']) {
     const cands = [];
     if (hash) {
       try {
         const q = new URLSearchParams({ moviehash: hash, moviehash_match: 'only', languages: lang, order_by: 'download_count', order_direction: 'desc', ai_translated: 'exclude', hearing_impaired: 'exclude' });
         for (const d of files(await osCall('/subtitles?' + q.toString()))) cands.push({ fileId: d.attributes.files[0].file_id, lang, exact: true });
-      } catch (e) { if (e && e.limit) throw e; }
+      } catch (e) { if (e && e.limit) limit = e; }
     }
-    const q = new URLSearchParams({ query: title, languages: lang, order_by: 'download_count', order_direction: 'desc', ai_translated: 'exclude', hearing_impaired: 'exclude' });
-    if (se && se.season != null) { q.set('type', 'episode'); q.set('season_number', se.season); q.set('episode_number', se.ep); }
-    else { q.set('type', 'movie'); if (it.year) q.set('year', it.year); }
-    for (const d of files(await osCall('/subtitles?' + q.toString()))) { const id = d.attributes.files[0].file_id; if (!cands.some(c => c.fileId === id)) cands.push({ fileId: id, lang, exact: false }); }
-    if (cands.length) return { lang, fileId: cands[0].fileId, cands: cands.slice(0, 8) };
+    const osTitle = async () => {
+      const q = new URLSearchParams({ query: title, languages: lang, order_by: 'download_count', order_direction: 'desc', ai_translated: 'exclude', hearing_impaired: 'exclude' });
+      if (se && se.season != null) { q.set('type', 'episode'); q.set('season_number', se.season); q.set('episode_number', se.ep); }
+      else { q.set('type', 'movie'); if (it.year) q.set('year', it.year); }
+      const out = [];
+      for (const d of files(await osCall('/subtitles?' + q.toString()))) { const id = d.attributes.files[0].file_id; out.push({ fileId: id, lang, exact: false }); }
+      return out;
+    };
+    const [osr, exr] = await Promise.allSettled([osTitle(), cands.length || !window.kxSubs ? Promise.resolve([]) : kxSubs.find({ it, se, lang, fileName, dur })]);
+    if (osr.status === 'rejected' && osr.reason && osr.reason.limit) limit = osr.reason;
+    if (exr.status === 'rejected' && exr.reason && exr.reason.limit) limit = exr.reason;
+    const others = osr.status === 'fulfilled' ? osr.value.filter(c => !cands.some(x => x.fileId === c.fileId)) : [];
+    const ext = exr.status === 'fulfilled' ? exr.value : [];
+    // een goed gecontroleerde SubDL/SubSource-ondertitel gaat voor ongecontroleerde OpenSubtitles-resultaten op titel
+    const good = ext.filter(c => c.score >= 2), rest = ext.filter(c => c.score < 2);
+    const all = [...cands, ...good, ...others, ...rest];
+    if (all.length) return { lang, fileId: all[0].fileId, cands: all.slice(0, 10) };
   }
+  if (limit) throw limit;
   return null;
 }
 const osKeyFor = (it, se, fmt) => ['os', fmt, it.kind, cleanTitle(it.title).toLowerCase(), it.year || '', se ? se.season + 'x' + se.ep : ''].join('|');
 async function osDownload(cand, fmt) {
+  if (cand.src) {   // SubDL / SubSource: zip uitgepakt, tijden gecontroleerd; de tekst gaat direct mee (ook naar externe spelers)
+    const p = await kxSubs.prepare(cand, playCtx ? epInfo(playCtx.eps, playCtx.cur) : null, subDur());
+    return { lang: cand.lang, text: fmt === 'webvtt' ? p.vtt : p.srt, exact: false, via: kxSubs.label(cand), srt: fmt !== 'webvtt', fitted: p.scaled };
+  }
   const d = await osCall('/download', { file_id: cand.fileId, sub_format: fmt });
   if (!d.link) throw new Error('geen link');
   if (fmt !== 'webvtt') return { lang: cand.lang, link: d.link, exact: !!cand.exact };
@@ -1939,7 +1957,7 @@ async function osGet(it, se, fmt, url) {
   const k = osKeyFor(it, se, fmt);
   const c = await IDB.get('http', k);
   if (fmt === 'webvtt' && c && c.v && c.v.text) return c.v;                       // al eens opgehaald: geen nieuwe download nodig
-  if (fmt === 'srt' && c && c.v && c.v.link && Date.now() - c.t < 3 * 3600e3) return c.v;
+  if (fmt === 'srt' && c && c.v && (c.v.link || c.v.text) && Date.now() - c.t < 3 * 3600e3) return c.v;
   const f = await osFind(it, se, url); if (!f) return null;
   const v = await osDownload(f.cands[0], fmt); v.cands = f.cands; v.idx = 0;
   IDB.set('http', k, { v, t: Date.now() });
@@ -1966,7 +1984,7 @@ function updateSubUI() {
   const box = $('#pSub'); if (!box) return;
   box.hidden = !osSub; if (!osSub) return;
   $('#pSubD').textContent = fmtDelay(osSub.delay);
-  $('#pSubD').title = osSub.v.exact ? 'Ondertitel hoort precies bij dit bestand' : 'Ondertitel gezocht op titel';
+  $('#pSubD').title = osSub.v.exact ? 'Ondertitel hoort precies bij dit bestand' : 'Ondertitel gezocht op titel' + (osSub.v.via ? ' (' + osSub.v.via + ')' : '');
   $('#pSubX').textContent = osSub.v.exact ? '✓' : '';
   $('#pSubN').hidden = !((osSub.v.cands || []).length > 1);
 }
@@ -1995,7 +2013,7 @@ async function osNext() {
     s.v = nv; s.delay = 0; LS.set(osDelayKey(s), 0);
     IDB.set('http', osKeyFor(s.it, s.se, 'webvtt'), { v: nv, t: Date.now() });
     osShow($('#video'));
-    toast(`Ondertitel ${idx + 1}/${c.length} · ${nv.lang === 'nl' ? 'Nederlands' : 'English'}${nv.exact ? ' · exact passend' : ''}`, 2500);
+    toast(`Ondertitel ${idx + 1}/${c.length} · ${nv.lang === 'nl' ? 'Nederlands' : 'English'}${nv.exact ? ' · exact passend' : ''}${nv.via ? ' · ' + nv.via : ''}`, 2500);
   } catch (e) { osError(e); toast('Andere ondertitel ophalen mislukt', 2500); }
   finally { setBusy(false); }
 }
@@ -2015,7 +2033,7 @@ function osForPlayer(v, it, key) {
       if (!playCtx || playCtx.key !== key) return;
       osSub = { key, it, se, v: r, delay: 0 }; osSub.delay = +LS.get(osDelayKey(osSub), 0) || 0;
       osShow(v);
-      toast('Ondertitels: ' + (r.lang === 'nl' ? 'Nederlands' : 'English') + (r.exact ? ' (exact passend)' : ''), 2500);
+      toast('Ondertitels: ' + (r.lang === 'nl' ? 'Nederlands' : 'English') + (r.exact ? ' (exact passend)' : r.via ? ' (' + r.via + ')' : ''), 2500);
     } catch (e) { osError(e); }
   }, 30000);
 }
@@ -2329,10 +2347,10 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
   const m = extMode(), list = extQueue(url, title, ctx);
   if (ctx && ctx.it) { noteStart(ctx.it, ctx.eps, list[0].url); refreshHist(); }
   // ondertitel (NL, anders EN) voor de eerste titel, via OpenSubtitles; mag het starten niet te lang ophouden
-  let subUrl = '', subLang = '';
+  let subUrl = '', subLang = '', subText = '';
   if (ctx && ctx.it && !list.live && osKeyVal() && !dutchOnlyItem(ctx.it) && (m === 'android' || m === 'windows')) {
     toast('Ondertitels zoeken…', 2000);
-    try { const r = await Promise.race([osGet(ctx.it, epInfo(ctx.eps, list[0].url), 'srt', list[0].url), new Promise(res => setTimeout(() => res(null), 12000))]); if (r && r.link) { subUrl = r.link; subLang = r.lang || ''; } }
+    try { const r = await Promise.race([osGet(ctx.it, epInfo(ctx.eps, list[0].url), 'srt', list[0].url), new Promise(res => setTimeout(() => res(null), 12000))]); if (r && (r.link || r.text)) { subUrl = r.link || ''; subText = r.text || ''; subLang = r.lang || ''; } }
     catch (e) { osError(e); }
   }
   if (m === 'ios') {        // VLC/Infuse via hun URL-schema (installeer ze uit de App Store)
@@ -2353,14 +2371,14 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
       for (let i = 0; i < list.length;) {
         const live = list.live || (ctx && ctx.it && ctx.it.kind === 'live');
         const start = live || (fromStart && i === 0) ? 0 : getPos(list[i].url);
-        const r = await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subLang: i === 0 ? subLang : '' });
+        const r = await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '' });
         if (pkg === MPV_EMBED && r.error) {
           // ingebouwde mpv start niet (motor) → losse mpv-app als die er is; stream gaat niet open → webspeler proberen
           if (r.engine) LS.set('mpvEmbedFail', LS.get('mpvEmbedFail', 0) + 1);
           const alt = r.engine ? mpvAppPkg() : '';
           if (!r.engine && live) { toast('Zender niet te openen in mpv: ' + r.error, 5000); break; }   // geen heen-en-weer met de webspeler
           toast(`Ingebouwde mpv: ${r.error} — ${alt ? 'verder in ' + (alt === MPVNOVA_PKG ? 'MPVNova' : 'mpv') : 'verder in de webspeler'}`, 5000);
-          if (alt) { await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: alt, live: !!live, position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subLang: i === 0 ? subLang : '' }).catch(() => {}); break; }
+          if (alt) { await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: alt, live: !!live, position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '' }).catch(() => {}); break; }
           play(list[i].url, list[i].title, ctx && ctx.it, ctx && ctx.eps, ctx && (ctx.cur || list[i].url), ctx && ctx.zap, fromStart);
           return;
         }
@@ -2415,7 +2433,7 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
     }
     if (!path) { toast('Kies eerst een externe speler bij ⚙ Instellingen'); renderSettings(); $('#settings').hidden = false; return; }
     const token = 'w' + Date.now(); winRuns[token] = { ctx, list };
-    const r = await window.kdNative.openPlayer({ token, path, args: state.settings.ext.winArgs, url: dlExt(url), title, playlist: list.map(x => ({ ...x, url: dlExt(x.url) })), subUrl, subLang, fromStart: !!fromStart, embed: true, live: !!(list.live || (ctx && ctx.it && ctx.it.kind === 'live')) }).catch(e => ({ ok: false, msg: e.message }));
+    const r = await window.kdNative.openPlayer({ token, path, args: state.settings.ext.winArgs, url: dlExt(url), title, playlist: list.map(x => ({ ...x, url: dlExt(x.url) })), subUrl, subText, subLang, fromStart: !!fromStart, embed: true, live: !!(list.live || (ctx && ctx.it && ctx.it.kind === 'live')) }).catch(e => ({ ok: false, msg: e.message }));
     if (r.ok && r.path && r.path !== state.settings.ext.winPath) { state.settings.ext.winPath = r.path; saveSettings(); }
     if (!r.ok) toast('Openen mislukt: ' + (r.msg || 'onbekende fout'), 4000);
     else if (r.embedded) toast('mpv speelt af in KinoX — Esc = terug, F = volledig scherm', 3500);
@@ -2603,7 +2621,7 @@ $('#pUpGo').onclick = () => playNextNow();
 function renderSettings() {
   $('#setTheme').innerHTML = Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? 'selected' : ''}>${v[0]}</option>`).join('');
   $('#setShrink').checked = state.settings.shrink !== false; $('#setTV').value = state.settings.tvMode; $('#setTVScale').value = String(state.settings.tvScale);
-  $('#setOmdb').value = state.settings.omdbKey || ''; $('#setOsKey').value = state.settings.osKey || ''; $('#setCatchup').value = state.settings.catchupExt || 'm3u8';
+  $('#setOmdb').value = state.settings.omdbKey || ''; $('#setOsKey').value = state.settings.osKey || ''; $('#setSubdlKey').value = state.settings.subdlKey || ''; $('#setSubsourceKey').value = state.settings.subsourceKey || ''; $('#setCatchup').value = state.settings.catchupExt || 'm3u8';
   $('#setLiveEng').value = state.settings.liveEngine || 'auto'; $('#setLiveAutoExt').checked = state.settings.liveAutoExt !== false;
   $('#liveEngRow').hidden = !(ENV.android || ENV.electron);
   for (const o of $('#setLiveEng').options) o.hidden = o.disabled = ENV.electron && (o.value === 'hls' || o.value === 'native');   // Windows kent alleen Automatisch (webspeler) of mpv
@@ -2645,6 +2663,8 @@ $('#settings').addEventListener('change', e => {
   if (t.id === 'setLiveEng') { state.settings.liveEngine = t.value; LS.set('liveEng', null); saveSettings(); toast('Live-speler: ' + t.options[t.selectedIndex].text, 2500); }
   if (t.id === 'setLiveAutoExt') { state.settings.liveAutoExt = t.checked; saveSettings(); }
   if (t.id === 'setOsKey') { state.settings.osKey = t.value.trim(); saveSettings(); }
+  if (t.id === 'setSubdlKey') { state.settings.subdlKey = t.value.trim(); saveSettings(); }
+  if (t.id === 'setSubsourceKey') { state.settings.subsourceKey = t.value.trim(); saveSettings(); }
   if (t.id === 'setOmdb') { state.settings.omdbKey = t.value.trim(); saveSettings(); omdbMem.clear(); }
   if (t.id === 'setTheme') { state.settings.theme = t.value; saveSettings(); applyTheme(t.value); }
   if (t.id === 'setShrink') { state.settings.shrink = t.checked; saveSettings(); viewKey = ''; render(); }
