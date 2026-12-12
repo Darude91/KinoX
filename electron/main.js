@@ -131,6 +131,16 @@ async function startEmbed(parent, token) {
 }
 app.on('before-quit', () => { killRun(embedRun); });
 
+const subPathOf = token => path.join(os.tmpdir(), 'kinox', 'sub-' + String(token).replace(/[^\w-]/g, '') + '.srt');
+ipcMain.handle('kd:subReady', (_e, o) => {
+  try {
+    if (!o || !o.token || !o.text) return false;
+    const f = subPathOf(o.token), tmp = f + '.part';
+    fs.writeFileSync(f + '.lang', String(o.lang || 'nl'), 'utf8');
+    fs.writeFileSync(tmp, String(o.text), 'utf8'); fs.renameSync(tmp, f);   // pas zichtbaar als hij compleet is
+    return true;
+  } catch { return false; }
+});
 ipcMain.handle('kd:detectPlayers', () => detectPlayers());
 ipcMain.handle('kd:browsePlayer', async () => {
   const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || undefined,
@@ -163,7 +173,10 @@ ipcMain.handle('kd:openPlayer', async (evt, o) => {
   // Ondertitel van OpenSubtitles: mpv kan een URL aan; VLC heeft een bestand nodig
   // Ondertitel uit een zip (SubDL/SubSource): KinoX geeft de tekst mee; wij zetten hem als bestand klaar
   let subFile = '';
-  if (o.subText) {
+  if (o.subLater && /^mpv/.test(base) && o.token) {
+    // de app zoekt de ondertitel nog; hij komt als bestand op dit pad (zie kd:subReady) en het Lua-script voegt hem toe als nodig
+    try { subFile = subPathOf(o.token); fs.mkdirSync(path.dirname(subFile), { recursive: true }); try { fs.unlinkSync(subFile); } catch {} o.subUrl = subFile; } catch { subFile = ''; }
+  } else if (o.subText) {
     try { subFile = path.join(os.tmpdir(), 'kinox', 'sub-' + Date.now() + '.srt'); fs.mkdirSync(path.dirname(subFile), { recursive: true }); fs.writeFileSync(subFile, String(o.subText), 'utf8'); o.subUrl = subFile; } catch { subFile = ''; }
   }
   if (o.subUrl) {
@@ -173,16 +186,44 @@ ipcMain.handle('kd:openPlayer', async (evt, o) => {
       try {
         const lua = path.join(os.tmpdir(), 'kinox', 'kd-sub.lua'); fs.mkdirSync(path.dirname(lua), { recursive: true });
         fs.writeFileSync(lua, [
-          'local url = os.getenv("KD_SUB_URL")', 'local lang = os.getenv("KD_SUB_LANG") or "nl"',
-          'local function dutch(t)', '  local s = ((t.lang or "") .. " " .. (t.title or "")):lower()',
-          '  return s:find("^nl") or s:find("nld") or s:find("dut") or s:find("nederland") or s:find("flemish") or s:find("vlaams")', 'end',
-          'if url and url ~= "" then', '  mp.register_event("file-loaded", function()',
-          '    if (mp.get_property_number("playlist-pos") or 0) > 0 then return end',   // alleen de eerste titel: de ondertitel hoort bij die aflevering
-          '    mp.add_timeout(6, function()',
-          '      local any = false', '      for _, t in ipairs(mp.get_property_native("track-list") or {}) do',
-          '        if t.type == "sub" then any = true; if dutch(t) then return end end', '      end',
-          '      if any and lang ~= "nl" then return end',
-          '      mp.commandv("sub-add", url, "select", "OpenSubtitles", lang)', '    end)', '  end)', 'end', ''].join('\n'));
+          'local url = os.getenv("KD_SUB_URL")',
+          'local lang = os.getenv("KD_SUB_LANG") or "nl"',
+          'local function ready(p)',
+          '  if p:find("^https?://") then return true end',
+          '  local f = io.open(p, "rb"); if not f then return false end',
+          '  local n = f:seek("end"); f:close(); return n and n > 0',
+          'end',
+          'local function lang_of()',
+          '  local f = io.open(url .. ".lang", "rb"); if not f then return lang end',
+          '  local l = f:read("*l"); f:close(); return (l and l ~= "") and l or lang',
+          'end',
+          'local function dutch(t)',
+          '  local s = ((t.lang or "") .. " " .. (t.title or "")):lower()',
+          '  return s:find("^nl") or s:find("nld") or s:find("dut") or s:find("nederland") or s:find("flemish") or s:find("vlaams")',
+          'end',
+          'if url and url ~= "" then',
+          '  mp.register_event("file-loaded", function()',
+          '    if (mp.get_property_number("playlist-pos") or 0) > 0 then return end',
+          '    mp.add_timeout(3, function()',
+          '      local any = false',
+          '      for _, t in ipairs(mp.get_property_native("track-list") or {}) do',
+          '        if t.type == "sub" then any = true; if dutch(t) then return end end',
+          '      end',
+          '      local function go()',
+          '        local l = lang_of()',
+          '        if any and l ~= "nl" then return end',
+          '        mp.commandv("sub-add", url, "select", "OpenSubtitles", l)',
+          '      end',
+          '      if ready(url) then go(); return end',
+          '      local tries = 0',
+          '      local tm; tm = mp.add_periodic_timer(1, function()',
+          '        tries = tries + 1',
+          '        if ready(url) then tm:kill(); go() elseif tries > 90 then tm:kill() end',
+          '      end)',
+          '    end)',
+          '  end)',
+          'end', ''
+        ].join('\n'));
         argv.unshift('--scripts-append=' + lua); subEnv = { KD_SUB_URL: o.subUrl, KD_SUB_LANG: o.subLang || 'nl' };
       } catch {}
     }

@@ -5,6 +5,13 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
+## v2.9.1 — sneller starten
+- **Starten wacht niet meer op de ondertitelzoektocht.** Windows (mpv): de stream opent direct; de ondertitel wordt op de achtergrond gezocht en door mpv zelf toegevoegd, alleen als de stream na 3 s geen Nederlands spoor heeft. Android: hooguit 3,5 s wachten (was 12 s).
+- **Vooraf zoeken:** op de detailpagina (film, of de volgende aflevering) zoekt KinoX alvast de beste ondertitel, zodat die bij het starten al klaar ligt. Daarbij wordt niets bij OpenSubtitles gedownload (geen daglimiet verbruikt).
+- **Alle bronnen tegelijk:** OpenSubtitles (hash én titel), SubDL en SubSource, en Nederlands én Engels, lopen nu parallel in plaats van na elkaar. Een exacte hash-treffer wint meteen.
+- Kortere time-outs (zoeken 6 s, downloaden 8 s, hash 4 s) en maximaal 3 kandidaten vergelijken, hooguit 6 s.
+- Webspeler: controle op een eigen Nederlands spoor na 10 s (was 30 s).
+
 ## v2.9.0 — Radio
 - YouTube werkt nu direct: er zit een standaard-API-sleutel in de app (een eigen sleutel in ⚙ → YouTube gaat voor).
 - **Ondertitels uit drie bronnen:** naast OpenSubtitles zoekt KinoX nu ook bij **SubDL** en **SubSource** (standaardsleutels ingebouwd; eigen sleutels in ⚙ → Ondertitels). Ontbreekt of faalt een bron, dan gaat KinoX gewoon door met de rest.

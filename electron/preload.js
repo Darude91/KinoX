@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('kdNative', {
   detectPlayers: () => ipcRenderer.invoke('kd:detectPlayers'),
   browsePlayer: () => ipcRenderer.invoke('kd:browsePlayer'),
   openPlayer: opts => ipcRenderer.invoke('kd:openPlayer', opts),
+  subReady: o => ipcRenderer.invoke('kd:subReady', o),
   setEmbedSw: on => ipcRenderer.invoke('kd:embedSw', !!on),
   onPlayerExit: cb => ipcRenderer.on('kd:playerexit', (_e, d) => cb(d)),
   onNotice: cb => ipcRenderer.on('kd:notice', (_e, m) => cb(m)),

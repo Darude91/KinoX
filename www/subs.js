@@ -71,7 +71,7 @@
 
   // ---------- kandidaten zoeken ----------
   const jget = async (url, headers) => {
-    const r = await withTimeout(fetch(px(url), { headers, cache: 'no-store' }), 15000);
+    const r = await withTimeout(fetch(px(url), { headers, cache: 'no-store' }), 6000);
     if (r.status === 429) { const e = new Error('limiet'); e.limit = true; throw e; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
@@ -123,8 +123,8 @@
   async function fetchText(c, se) {
     const m = mem.get(keyOf(c)) || {}; if (m.text) return m.text;
     let r;
-    if (c.src === 'subdl') r = await withTimeout(fetch(px(DL_FILES + c.url), { cache: 'no-store' }), 20000);
-    else r = await withTimeout(fetch(px(`${SS_API}/subtitles/${encodeURIComponent(c.id)}/download`), { headers: { 'X-API-Key': keySs() }, cache: 'no-store' }), 20000);
+    if (c.src === 'subdl') r = await withTimeout(fetch(px(DL_FILES + c.url), { cache: 'no-store' }), 8000);
+    else r = await withTimeout(fetch(px(`${SS_API}/subtitles/${encodeURIComponent(c.id)}/download`), { headers: { 'X-API-Key': keySs() }, cache: 'no-store' }), 8000);
     if (!r.ok) { const e = new Error('HTTP ' + r.status); if (r.status === 429) e.limit = true; throw e; }
     const buf = await r.arrayBuffer(), u8 = new Uint8Array(buf);
     let data = u8;
@@ -165,9 +165,10 @@
     if (!cands.length) { const lim = res.find(r => r.status === 'rejected' && r.reason && r.reason.limit); if (lim) throw lim.reason; return []; }
     cands.sort((a, b) => b.score - a.score);
     // de beste vijf downloaden en onderling vergelijken (begin en einde van de dialoog)
-    const top = cands.slice(0, 5), prepped = [];
-    await Promise.all(top.map(async c => { try { prepped.push({ c, p: await prepare(c, se, dur) }); } catch {} }));
-    for (const x of prepped) {
+    // (max. 3 downloaden en hooguit 6 s wachten: wat dan binnen is telt mee)
+    const top = cands.slice(0, 3), prepped = [];
+    await Promise.race([Promise.all(top.map(async c => { try { prepped.push({ c, p: await prepare(c, se, dur) }); } catch {} })), new Promise(r => setTimeout(r, 6000))]);
+    for (const x of prepped.slice()) {
       const sup = prepped.filter(y => y !== x && Math.abs(y.p.first - x.p.first) <= 4000 && Math.abs(y.p.last - x.p.last) <= 8000).length;
       x.c.support = sup;
       x.c.score += Math.min(sup, 3) * 1.5 + (x.p.ok ? (x.p.scaled ? 1 : 2) : -3) + (!se && x.p.cues.length < 150 ? -2 : 0);
