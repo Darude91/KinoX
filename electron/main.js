@@ -131,6 +131,15 @@ async function startEmbed(parent, token) {
 }
 app.on('before-quit', () => { killRun(embedRun); });
 
+const rec = require('./record');
+const recDir = () => path.join(app.getPath('videos'), 'KinoX opnames');
+ipcMain.handle('kd:recStart', async (e, o) => {
+  try { return await rec.start(recDir(), o, (id, file, got) => { try { e.sender.send('kd:recend', { id, file, got }); } catch {} }); }
+  catch (err) { return { ok: false, msg: (err && err.message) || 'mislukt' }; }
+});
+ipcMain.handle('kd:recStop', (_e, id) => rec.stop(id));
+ipcMain.handle('kd:recFolder', () => { try { fs.mkdirSync(recDir(), { recursive: true }); } catch {} return shell.openPath(recDir()); });
+app.on('before-quit', () => { try { rec.stopAll(); } catch {} });
 const subPathOf = token => path.join(os.tmpdir(), 'kinox', 'sub-' + String(token).replace(/[^\w-]/g, '') + '.srt');
 ipcMain.handle('kd:subReady', (_e, o) => {
   try {
@@ -266,6 +275,68 @@ end
       argv.unshift('--scripts-append=' + lua); subEnv = { ...subEnv, KD_TRACK_FILE: trackFile };
     } catch { trackFile = null; }
   }
+  // Intro overslaan (series, toets i) en opnemen van live tv (toets r) in mpv
+  if (/^mpv/.test(base) && (o.live || o.intro)) {
+    try {
+      const dir = path.join(os.tmpdir(), 'kinox'); fs.mkdirSync(dir, { recursive: true });
+      const lua = path.join(dir, 'kd-extra.lua');
+      fs.writeFileSync(lua, String.raw`local function num(n, d) return tonumber(os.getenv(n) or "") or d end
+if os.getenv("KD_INTRO") == "1" then
+  local secs, iend, last, lastT = num("KD_INTRO_SECS", 85), num("KD_INTRO_END", 0), nil, 0
+  local function skip()
+    local pos = mp.get_property_number("time-pos") or 0
+    local dur = mp.get_property_number("duration") or 0
+    local now = mp.get_time()
+    local target
+    if last and now - lastT < 6 then
+      target = last + 10
+    else
+      local chs = mp.get_property_native("chapter-list") or {}
+      for i = 1, #chs - 1 do
+        local t = (chs[i].title or ""):lower()
+        if (t:find("intro") or t:find("opening") or t:match("^op%d*$")) and pos < chs[i + 1].time - 1 then target = chs[i + 1].time; break end
+      end
+      if not target then target = (iend > pos + 3) and iend or (pos + secs) end
+    end
+    if dur > 60 and target > dur - 5 then target = dur - 5 end
+    mp.commandv("seek", tostring(target), "absolute+exact")
+    last = target; lastT = now
+    mp.osd_message("Intro overgeslagen   (i = nog 10 s verder)", 3)
+  end
+  mp.add_forced_key_binding("i", "kd-intro", skip)
+  mp.register_event("file-loaded", function()
+    last = nil
+    mp.add_timeout(2, function()
+      if (mp.get_property_number("time-pos") or 0) < 300 then mp.osd_message("i = intro overslaan", 5) end
+    end)
+  end)
+end
+if os.getenv("KD_LIVE") == "1" then
+  local dir = os.getenv("KD_REC_DIR") or ""
+  local title = os.getenv("KD_REC_TITLE") or "opname"
+  local file = nil
+  local function stop()
+    if file then mp.set_property("stream-record", ""); mp.osd_message("Opname bewaard\n" .. file, 5); file = nil end
+  end
+  mp.add_forced_key_binding("r", "kd-rec", function()
+    if file then stop(); return end
+    local f = dir .. "/" .. title .. " " .. os.date("%Y-%m-%d %H.%M") .. ".ts"
+    local ok = mp.set_property("stream-record", f)
+    if ok then file = f; mp.osd_message("Opname gestart   (r = stoppen)", 4)
+    else mp.osd_message("Opnemen lukt niet bij deze stream", 4) end
+  end)
+  mp.register_event("shutdown", stop)
+  mp.register_event("file-loaded", function()
+    mp.add_timeout(2, function() mp.osd_message("r = opnemen   ·   links / rechts = terugspoelen", 5) end)
+  end)
+end
+`);
+      try { fs.mkdirSync(recDir(), { recursive: true }); } catch {}
+      argv.unshift('--scripts-append=' + lua);
+      subEnv = { ...subEnv, KD_INTRO: o.intro ? '1' : '', KD_INTRO_SECS: String((o.intro && o.intro.secs) || 85), KD_INTRO_END: String((o.intro && o.intro.end) || 0),
+        KD_LIVE: o.live ? '1' : '', KD_REC_DIR: recDir(), KD_REC_TITLE: String(o.title || 'opname').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'opname' };
+    } catch {}
+  }
   // Hervatten + ondertitels: mpv bewaart zelf je positie; VLC vragen we dat ook te doen. NL-ondertitel (ook ingebouwde sporen), anders EN.
   const isMpv = /^mpv/.test(base);
   const parent = BrowserWindow.fromWebContents(evt.sender);
@@ -275,7 +346,7 @@ end
   let defaults = [];
   if (isMpv) {
     try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, ''); } catch {}
-    defaults = ['--log-file=' + logFile, '--slang=nl,nld,dut,nl-NL,nl-BE,en,eng', '--tls-verify=no', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', '--hwdec=auto-safe', ...(o.live ? [] : ['--save-position-on-quit'])];
+    defaults = ['--log-file=' + logFile, '--slang=nl,nld,dut,nl-NL,nl-BE,en,eng', '--tls-verify=no', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', '--hwdec=auto-safe', ...(o.live ? (o.tsMB > 0 ? ['--demuxer-max-back-bytes=' + Math.min(4096, Math.round(o.tsMB)) + 'MiB', '--force-seekable=yes'] : []) : ['--save-position-on-quit'])];
     // "Van begin af": mpv hervat anders zelf vanaf de bewaarde positie (watch_later)
     if (o.fromStart && !o.live) defaults.push('--resume-playback=no', '--start=0');
   } else if (/^vlc/.test(base)) defaults = ['--sub-language=nl,en', ...(o.live ? [] : [o.fromStart ? '--qt-continue=0' : '--qt-continue=2']), ...(o.fromStart && !o.live ? ['--start-time=0'] : [])];

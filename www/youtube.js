@@ -1,7 +1,7 @@
 /* YouTube in KinoX — alleen via de officiële wegen:
    • zoeken / populair via de YouTube Data API v3 (jouw eigen gratis API-sleutel, ⚙ → YouTube)
    • afspelen in de officiële ingebouwde YouTube-speler (iframe) — geen losse streams, geen downloads.
-   Zonder sleutel kun je nog steeds een YouTube-link plakken en kijken. */
+   De app bevat een standaardsleutel; een eigen sleutel in ⚙ → YouTube gaat voor. */
 (() => {
   'use strict';
   const API = 'https://www.googleapis.com/youtube/v3/';
@@ -23,14 +23,6 @@
     const h = +m[1] || 0, mi = +m[2] || 0, se = +m[3] || 0;
     return h ? `${h}:${String(mi).padStart(2, '0')}:${String(se).padStart(2, '0')}` : `${mi}:${String(se).padStart(2, '0')}`;
   };
-  /** YouTube-link of los ID → video-ID (of '') */
-  const parseId = t => {
-    t = String(t || '').trim();
-    if (/^[\w-]{11}$/.test(t)) return t;
-    const m = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live|v)\/)([\w-]{11})/.exec(t);
-    return m ? m[1] : '';
-  };
-
   let mode = 'pop', cat = '', query = '', next = '', busy = false, items = [];
   const view = () => $('#ytView'), grid = () => $('#ytGrid');
   const recent = () => LS.get('ytRecent', []);
@@ -83,7 +75,7 @@
     const g = grid();
     if (!items.length && !key()) {
       const r = recent();
-      g.innerHTML = `<div class="yt-hint"><b>Nog geen API-sleutel.</b> Plak hierboven een YouTube-link om direct te kijken, of vul een gratis sleutel in bij ⚙ → YouTube om te zoeken en populaire video's te zien.</div>` + (r.length ? '<h3 class="yt-h">Recent bekeken</h3><div class="yt-list">' + r.map(cardHTML).join('') + '</div>' : '');
+      g.innerHTML = `<div class="yt-hint"><b>Nog geen API-sleutel.</b> Vul een gratis sleutel in bij ⚙ → YouTube om te zoeken en populaire video's te zien.</div>` + (r.length ? '<h3 class="yt-h">Recent bekeken</h3><div class="yt-list">' + r.map(cardHTML).join('') + '</div>' : '');
       return;
     }
     if (append) g.insertAdjacentHTML('beforeend', items.slice(-24).map(cardHTML).join('')); else g.innerHTML = items.map(cardHTML).join('');
@@ -122,13 +114,11 @@
       chips(); return;
     }
     if (t.id === 'ytMore') { load(true); return; }
-    if (t.id === 'ytGo') { const id = parseId($('#ytUrl').value); if (id) { $('#ytUrl').value = ''; play(id); } else toast('Dat lijkt geen YouTube-link', 2200); return; }
     if (t.id === 'ytPClose' || (t.closest && t.closest('#ytPClose'))) { stop(); return; }
     if (t.id === 'btnYt') openView();
   });
   const sub = (el, fn) => el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
-  sub($('#ytQ'), () => { const v = $('#ytQ').value.trim(), id = parseId(v); if (id) { $('#ytQ').value = ''; play(id); return; } if (!v) { mode = 'pop'; cat = ''; } else { mode = 'search'; query = v; } next = ''; chips(); load(false); });
-  sub($('#ytUrl'), () => $('#ytGo').click());
+  sub($('#ytQ'), () => { const v = $('#ytQ').value.trim(); if (!v) { mode = 'pop'; cat = ''; } else { mode = 'search'; query = v; } next = ''; chips(); load(false); });
 
   // ⚙ → YouTube
   const keyEl = $('#setYtKey'), regEl = $('#setYtRegion');

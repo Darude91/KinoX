@@ -5,12 +5,18 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
-## v2.9.1 — sneller starten
+## v2.10.0 — intro overslaan en live opnemen
+- **Intro overslaan** (series): in de eerste minuten van een aflevering verschijnt een knop \"Intro overslaan\" in beeld (toets **i**, of **OK** op de tv). Hij springt standaard 85 s vooruit (⚙ → instelbaar). Druk je meteen nog eens, dan gaat hij 10 s verder en onthoudt KinoX het intro-einde voor die serie; bij de volgende aflevering springt hij daar direct naartoe. In **mpv op Windows** werkt dezelfde toets **i** (met een hoofdstuk \"Intro/Opening\" springt mpv naar het einde daarvan).
+- **Live tv terugspoelen (Windows, mpv):** mpv bewaart standaard 512 MB aan live beeld in het geheugen, zodat je met de pijltjestoetsen terug kunt spoelen (⚙ → instelbaar, 0 = uit).
+- **Live tv opnemen (Windows):** toets **r** in mpv, of de knop ⏺ in de ingebouwde speler. Opnames komen als .ts-bestand in Video's › KinoX opnames (⚙ → \"Map met opnames openen\"). Alleen directe streams; HLS (.m3u8) kan niet.
+
+## v2.9.2 — sneller starten, YouTube opgeschoond
 - **Starten wacht niet meer op de ondertitelzoektocht.** Windows (mpv): de stream opent direct; de ondertitel wordt op de achtergrond gezocht en door mpv zelf toegevoegd, alleen als de stream na 3 s geen Nederlands spoor heeft. Android: hooguit 3,5 s wachten (was 12 s).
 - **Vooraf zoeken:** op de detailpagina (film, of de volgende aflevering) zoekt KinoX alvast de beste ondertitel, zodat die bij het starten al klaar ligt. Daarbij wordt niets bij OpenSubtitles gedownload (geen daglimiet verbruikt).
 - **Alle bronnen tegelijk:** OpenSubtitles (hash én titel), SubDL en SubSource, en Nederlands én Engels, lopen nu parallel in plaats van na elkaar. Een exacte hash-treffer wint meteen.
 - Kortere time-outs (zoeken 6 s, downloaden 8 s, hash 4 s) en maximaal 3 kandidaten vergelijken, hooguit 6 s.
 - Webspeler: controle op een eigen Nederlands spoor na 10 s (was 30 s).
+- YouTube: het veld "Plak een YouTube-link" is verwijderd; je zoekt voortaan alleen.
 
 ## v2.9.0 — Radio
 - YouTube werkt nu direct: er zit een standaard-API-sleutel in de app (een eigen sleutel in ⚙ → YouTube gaat voor).
@@ -25,7 +31,7 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Is de database onbereikbaar, dan staat er een reservelijst met de grote landelijke zenders.
 
 ## v2.7.0 — YouTube
-- Nieuw tabblad **YouTube**: zoeken, populaire video's (per land) en categorieën (Muziek, Games, Nieuws, …), recent bekeken, en een **link plakken om direct te kijken** (werkt zonder sleutel).
+- Nieuw tabblad **YouTube**: zoeken, populaire video's (per land) en categorieën (Muziek, Games, Nieuws, …), en recent bekeken.
 - Gebruikt alleen de officiële wegen: de **YouTube Data API v3** (jouw eigen gratis sleutel, ⚙ → YouTube) en de **officiële ingebouwde YouTube-speler**. Geen losse streams of downloads.
 - Een zoekopdracht kost 100 van de 10.000 gratis punten per dag; resultaten worden 30 minuten bewaard om quotum te sparen.
 - Staat een video geen insluiten toe, dan gebruik je "Openen op YouTube" in de speler.

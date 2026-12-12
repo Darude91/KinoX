@@ -1782,6 +1782,8 @@ function play(url, title, it, eps, cur, zap, fromStart, rs) {
   noteWatched(it);
   const p = $('#player'), v = $('#video'), msg = $('#pMsg');
   $('#pEpg').hidden = !(it && it.kind === 'live' && it.xid != null);
+  $('#pRec').hidden = !(it && it.kind === 'live' && recOK());
+  if (rec && rec.url !== (cur || url)) recStop(true);
   playCtx = { it, eps, cur: cur || url, zap: zap && zap.length > 1 ? zap : null, key: it && it.kind === 'live' ? null : url, restarts: rs || 0 };
   const zi = playCtx.zap ? playCtx.zap.indexOf(it) : -1;
   $('#pTitle').textContent = zi >= 0 ? `${zi + 1} · ${title}` : title; msg.hidden = true;
@@ -1826,6 +1828,7 @@ function play(url, title, it, eps, cur, zap, fromStart, rs) {
     v.onerror = () => next('mediafout' + (v.error ? ' ' + v.error.code : ''));
     v.play().catch(() => setBusy(false));
     setupResume(v, fromStart);
+    introSetup(v, it);
     if (ei === 0) { setupSubs(v, it); osForPlayer(v, it, playCtx.key); }
     // bewaking: loopt er binnen enkele seconden geen beeld, dan naar de volgende motor
     tuHook = () => { if (t0 != null && v.currentTime - t0 > 0.3) playOk(eng); };
@@ -2064,6 +2067,78 @@ function osForPlayer(v, it, key) {
       toast('Ondertitels: ' + (r.lang === 'nl' ? 'Nederlands' : 'English') + (r.exact ? ' (exact passend)' : r.via ? ' (' + r.via + ')' : ''), 2500);
     } catch (e) { osError(e); }
   }, 10000);
+}
+
+// ---------- Intro overslaan (series) ----------
+const introKey = it => 'intro|' + cleanTitle(it.title).toLowerCase();
+const introSecs = () => Math.max(10, Math.min(300, +state.settings.introSecs || 85));
+const tsMB = () => (state.settings.tsMB == null || state.settings.tsMB === '' ? 512 : Math.max(0, Math.min(4096, +state.settings.tsMB || 0)));
+let introS = null;   // { v, k, tu, done, tune: { target, until } }
+function introOff() {
+  const b = $('#pIntro'); if (b) b.hidden = true;
+  if (introS) { try { introS.v.removeEventListener('timeupdate', introS.tu); } catch {} clearTimeout(introS.hideT); introS = null; }
+}
+function introSetup(v, it) {
+  introOff();
+  if (!it || it.kind !== 'series') return;
+  const k = introKey(it), b = $('#pIntro'), s = introS = { v, k, done: false, tune: null, hideT: 0 };
+  const show = t => { b.hidden = false; b.textContent = t + ' ⏭'; };
+  s.tu = () => {
+    const t = v.currentTime, end = LS.get(k, 0) || 0;
+    if (s.tune && Date.now() < s.tune.until) { show('+10 s meer'); return; }
+    if (s.done) { b.hidden = true; return; }
+    if (t > 1 && t < Math.max(300, end + 5)) show('Intro overslaan'); else b.hidden = true;
+  };
+  v.addEventListener('timeupdate', s.tu);
+}
+function introPress() {
+  const s = introS; if (!s) return;
+  const v = s.v, now = Date.now(), cap = x => (isFinite(v.duration) && v.duration > 60 ? Math.min(x, v.duration - 5) : x);
+  if (s.tune && now < s.tune.until) {            // nog eens: 10 s verder, en het intro-einde voor deze serie onthouden
+    s.tune.target = cap(s.tune.target + 10); s.tune.until = now + 6000;
+    v.currentTime = s.tune.target; LS.set(s.k, Math.round(s.tune.target));
+    toast('Intro-einde onthouden voor deze serie (' + fmtT(Math.round(s.tune.target)) + ')', 2200);
+  } else {
+    const t = v.currentTime, end = LS.get(s.k, 0) || 0, target = cap(end > t + 3 ? end : t + introSecs());
+    v.currentTime = target; s.done = true; s.tune = { target, until: now + 6000 };
+    toast('Intro overgeslagen', 1800);
+  }
+  const b = $('#pIntro'); b.hidden = false; b.textContent = '+10 s meer ⏭';
+  clearTimeout(s.hideT); s.hideT = setTimeout(() => { if (introS === s) b.hidden = true; }, 6000);
+  poke();
+}
+$('#pIntro').onclick = introPress;
+$('#setIntroReset').onclick = () => {
+  let n = 0; try { for (const k of Object.keys(localStorage)) if (k.includes('intro|')) { localStorage.removeItem(k); n++; } } catch {}
+  toast(n ? 'Intro-tijden gewist' : 'Er waren geen intro-tijden onthouden', 2200);
+};
+
+// ---------- Opnemen van live tv (Windows-app) ----------
+let rec = null;   // { id, url, t0, timer }
+const recOK = () => !!(window.kdNative && window.kdNative.recStart);
+function recUI() {
+  const b = $('#pRec'); if (!b) return;
+  b.classList.toggle('rec-on', !!rec);
+  b.textContent = rec ? '⏹ ' + fmtT(Math.round((Date.now() - rec.t0) / 1000)) : '⏺';
+  b.title = rec ? 'Opname stoppen' : 'Opnemen';
+}
+function recStop(silent) {
+  if (!rec) return; const r = rec; rec = null; clearInterval(r.timer);
+  window.kdNative.recStop(r.id).catch(() => {}); recUI();
+  if (!silent) toast('Opname bewaard in Video’s › KinoX opnames', 4000);
+}
+async function recToggle() {
+  if (rec) { recStop(); return; }
+  const c = playCtx; if (!c || !c.it || c.it.kind !== 'live' || !recOK()) return;
+  const r = await window.kdNative.recStart({ url: c.cur, title: c.it.title }).catch(e => ({ ok: false, msg: e.message }));
+  if (!r || !r.ok) { toast('Opnemen mislukt: ' + ((r && r.msg) || 'onbekende fout'), 5000); return; }
+  rec = { id: r.id, url: c.cur, t0: Date.now(), timer: setInterval(recUI, 1000) }; recUI();
+  toast('Opname gestart — stoppen met ⏹ (blijft lopen tot je stopt, zapt of de speler sluit)', 4000);
+}
+$('#pRec').onclick = recToggle;
+if (recOK()) {
+  window.kdNative.onRecEnd && window.kdNative.onRecEnd(d => { if (rec && rec.id === d.id) { clearInterval(rec.timer); rec = null; recUI(); toast('Opname gestopt (de stream viel weg) — bestand is bewaard', 4500); } });
+  $('#setRecFolder').hidden = false; $('#setRecFolder').onclick = () => window.kdNative.recFolder();
 }
 
 /** Ondertitels: Nederlands als die er is, anders Engels (niet bij titels die al Nederlands gesproken zijn). */
@@ -2474,7 +2549,7 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
     if (!path) { toast('Kies eerst een externe speler bij ⚙ Instellingen'); renderSettings(); $('#settings').hidden = false; return; }
     const token = subLater || ('w' + Date.now()); winRuns[token] = { ctx, list };
     if (subLater) subJob().then(r => { if (r && r.text) window.kdNative.subReady({ token, text: r.text, lang: r.lang || '' }); }).catch(osError);
-    const r = await window.kdNative.openPlayer({ token, path, args: state.settings.ext.winArgs, url: dlExt(url), title, playlist: list.map(x => ({ ...x, url: dlExt(x.url) })), subUrl, subText, subLang, subLater: !!subLater, fromStart: !!fromStart, embed: true, live: !!(list.live || (ctx && ctx.it && ctx.it.kind === 'live')) }).catch(e => ({ ok: false, msg: e.message }));
+    const r = await window.kdNative.openPlayer({ token, path, args: state.settings.ext.winArgs, url: dlExt(url), title, playlist: list.map(x => ({ ...x, url: dlExt(x.url) })), subUrl, subText, subLang, subLater: !!subLater, intro: (ctx && ctx.it && ctx.it.kind === 'series' && !list.live) ? { secs: introSecs(), end: LS.get(introKey(ctx.it), 0) || 0 } : null, tsMB: tsMB(), fromStart: !!fromStart, embed: true, live: !!(list.live || (ctx && ctx.it && ctx.it.kind === 'live')) }).catch(e => ({ ok: false, msg: e.message }));
     if (r.ok && r.path && r.path !== state.settings.ext.winPath) { state.settings.ext.winPath = r.path; saveSettings(); }
     if (!r.ok) toast('Openen mislukt: ' + (r.msg || 'onbekende fout'), 4000);
     else if (r.embedded) toast('mpv speelt af in KinoX — Esc = terug, F = volledig scherm', 3500);
@@ -2496,6 +2571,7 @@ function clearSubTracks(v) {
 }
 function stopPlayback(hide = true) {
   const v = $('#video');
+  introOff(); if (hide) recStop();
   osSub = null; updateSubUI();
   clearSubTracks(v);
   if (hide) flushPos();
@@ -2609,6 +2685,7 @@ function playerKey(e, tv) {
     if (e.key === 'Enter' || e.key === ' ') { if (i >= 0) return false; bs[0].focus(); e.preventDefault(); return true; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { bs[(Math.max(0, i) + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus(); e.preventDefault(); return true; }
   }
+  if (!$('#pIntro').hidden && (e.key === 'i' || e.key === 'I' || (tv && (e.key === 'Enter' || e.key === ' ')))) { introPress(); e.preventDefault(); return true; }   // "Intro overslaan": i of (tv) OK
   if (!$('#pUp').hidden && (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaTrackNext')) { playNextNow(); e.preventDefault(); return true; }   // "Volgende aflevering": OK = nu
   if (z && /^\d$/.test(e.key)) { zapDigit(e.key); e.preventDefault(); return true; }
   const liveEpg = !z && playCtx && playCtx.it && playCtx.it.kind === 'live' && playCtx.it.xid != null;   // enkele zender met gids: OK opent het menu met 📅
@@ -2679,7 +2756,7 @@ function renderSettings() {
     el.textContent = `Dit toestel: ${d.tv ? 'tv' : 'telefoon'} · MPVNova ${ok(d.mpvnova)} · mpv for Android ${ok(d.mpv)} · KinoX speelt nu af in: ${extName()}${androidPkg() === MPV_EMBED ? ' (niet de losse app)' : ''}`;
   });
   $('#setExtPkg').hidden = e.app !== 'custom'; $('#setExtPkg').value = e.pkg || '';
-  $('#setWinPath').value = e.winPath || ''; $('#setWinArgs').value = e.winArgs || ''; $('#setOsHash').checked = state.settings.osHash !== false;
+  $('#setWinPath').value = e.winPath || ''; $('#setWinArgs').value = e.winArgs || ''; $('#setOsHash').checked = state.settings.osHash !== false; $('#setIntroSecs').value = introSecs(); $('#setTsMB').value = tsMB();
   if (m === 'windows' && window.kdNative) window.kdNative.detectPlayers().then(list => {
     $('#winFound').innerHTML = list.length ? 'Gevonden: ' + list.map(p => `<button class="linkbtn" data-wp="${esc(p.path)}">${esc(p.name)}</button>`).join(' · ') : 'Geen bekende speler gevonden — kies zelf een .exe.';
   }).catch(() => {});
@@ -2703,6 +2780,8 @@ $('#settings').addEventListener('change', e => {
   if (t.id === 'setIosApp') { state.settings.ext.iosApp = t.value; saveSettings(); }
   if (t.id === 'setLiveEng') { state.settings.liveEngine = t.value; LS.set('liveEng', null); saveSettings(); toast('Live-speler: ' + t.options[t.selectedIndex].text, 2500); }
   if (t.id === 'setLiveAutoExt') { state.settings.liveAutoExt = t.checked; saveSettings(); }
+  if (t.id === 'setIntroSecs') { state.settings.introSecs = Math.max(10, Math.min(300, +t.value || 85)); saveSettings(); }
+  if (t.id === 'setTsMB') { state.settings.tsMB = Math.max(0, Math.min(4096, +t.value || 0)); saveSettings(); }
   if (t.id === 'setOsKey') { state.settings.osKey = t.value.trim(); saveSettings(); }
   if (t.id === 'setSubdlKey') { state.settings.subdlKey = t.value.trim(); saveSettings(); }
   if (t.id === 'setSubsourceKey') { state.settings.subsourceKey = t.value.trim(); saveSettings(); }
