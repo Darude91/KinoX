@@ -698,7 +698,7 @@ body.tv .yt-grid,body.tv .yt-list{grid-template-columns:repeat(auto-fill,minmax(
 .rd-play:focus-visible,.rd-fav:focus-visible,.rd-card:hover{outline:3px solid var(--acc);outline-offset:1px}
 .rd-card:hover{outline-width:1px}
 body.rd-on main{padding-bottom:84px}
-@media (max-width:700px){.rd-grid{grid-template-columns:1fr;padding:6px 14px}.rd-now{margin:4px 14px 10px}.rd-bar{bottom:calc(70px + env(safe-area-inset-bottom))}.tabs button[data-tab=radio]::before{content:"📻"}.tabs button[data-tab=yt]::before{content:"▶️"}.rd-ctl .iconbtn{width:36px;height:36px}.rd-ctl .iconbtn[data-rdctl=prev],.rd-ctl .iconbtn[data-rdctl=next]{display:none}}
+@media (max-width:700px){.rd-grid{grid-template-columns:1fr;padding:6px 14px}.rd-now{margin:4px 14px 10px}.rd-bar{bottom:calc(70px + env(safe-area-inset-bottom))}.tabs button[data-tab=radio]::before{content:"📻"}.tabs button[data-tab=favs]::before{content:"⭐"}.tabs button[data-tab=yt]::before{content:"▶️"}.rd-ctl .iconbtn{width:36px;height:36px}.rd-ctl .iconbtn[data-rdctl=prev],.rd-ctl .iconbtn[data-rdctl=next]{display:none}}
 body.tv .rd-grid{grid-template-columns:repeat(auto-fill,minmax(calc(380*var(--u)),1fr))}
 body.tv .rd-logo{width:calc(64*var(--u));height:calc(64*var(--u))}
 body.tv .rd-name{font-size:calc(20*var(--u))}body.tv .rd-sub{font-size:calc(15*var(--u))}

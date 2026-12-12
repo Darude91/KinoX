@@ -425,6 +425,11 @@ function refreshFav() {
     const items = favList.filter(f => f.kind === kind).map(f => ({ ...f, uid: 'f' + hashStr(histKey(f)), tab: kind, dup: true }));
     addRow({ id: 'fav-' + kind, tab: kind, title, items, src: 'fav' });
   }
+  // tabblad Favorieten: alles op één plek
+  for (const [kind, title] of [['film', 'Favoriete films'], ['series', 'Favoriete series'], ['live', 'Favoriete zenders']]) {
+    const items = favList.filter(f => f.kind === kind).map(f => ({ ...f, uid: 'g' + hashStr(histKey(f)), tab: 'favs', dup: true }));
+    addRow({ id: 'favtab-' + kind, tab: 'favs', title, items, src: 'fav' });
+  }
 }
 function updateFavBtn(it) {
   const b = $('#dFav'); if (!b) return;
@@ -1223,6 +1228,7 @@ function render() {
   empty.hidden = total > 0;
   if (!total) empty.innerHTML = state.q ? esc(`Niets gevonden voor “${state.q}”.`) :
     state.tab === 'hist' ? 'Nog niets bekeken. Wat je afspeelt verschijnt hier.' :
+    state.tab === 'favs' ? 'Nog geen favorieten. Open een film, serie of zender en kies ☆.' :
     loaders.size ? '<img class="crest-sm" src="icons/icon-192.png" alt=""><br>Index laden…' + skeletonHTML() :
     (state.tab === 'hist' ? 'Nog niets bekeken. Wat je afspeelt verschijnt hier.' : 'Nog niets beschikbaar. Voeg een abonnement toe of zet bronnen aan via ⚙.');
   renderLangs(); renderCats();
