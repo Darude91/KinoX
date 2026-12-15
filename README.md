@@ -10,6 +10,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.2 — ingebouwde libmpv altijd eerste keus
+In de stand “Standaard” start KinoX voor films, series en live tv nu altijd de **ingebouwde libmpv** (telefoon: die van mpv for Android, tv: die van MPVNova). De losse apps worden niet meer eerst gekozen en er verschijnt geen installatie-dialoog meer; ze zijn alleen nog een vangnet als de ingebouwde mpv echt niet kan starten. Een mislukte start schakelt ook niet meer blijvend over op de losse app.
+
 ## v2.10.1 — meer radiozenders
 - **Populaire zenders staan er nu altijd in**, o.a. Qmusic, Qmusic Non-Stop, Radio 538, Sky Radio, Radio Veronica, Radio 10, SLAM!, 100% NL, Sublime, Joe, Radio Decibel, Arrow Classic Rock, KINK en Classic NL. Ontbreekt er een in de database, dan zoekt KinoX hem op naam op; lukt dat niet, dan staat er een vaste reserve-stream klaar (Qmusic, 538, Sky Radio, Veronica, Radio 10, SLAM!).
 - Nieuwe chip **⭐ Populair** bovenaan de Radio-lijst.

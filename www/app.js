@@ -131,6 +131,11 @@ if (MPV_DEFAULT && !state.settings.ext.liveMpv) {   // eenmalig: live tv standaa
   if (!state.settings.liveEngine || state.settings.liveEngine === 'auto') state.settings.liveEngine = 'ext';
   LS.set('settings', state.settings);
 }
+if (MPV_DEFAULT && !state.settings.ext.embedFirst) {   // eenmalig (2.10.2): de ingebouwde libmpv is weer eerste keus; oude "nee"/mislukt-tellers weg
+  state.settings.ext.embedFirst = 1;
+  LS.set('realNo', 0); LS.set('mpvEmbedFail', 0);
+  LS.set('settings', state.settings);
+}
 for (const b of BUILTIN) if (!(b.id in state.settings.builtin)) state.settings.builtin[b.id] = b.on;
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -2179,7 +2184,7 @@ function fail(it, url, text) {
 // ---------- Externe speler ----------
 const MPV_PKG = 'is.xyz.mpv', MPVNOVA_PKG = 'app.mpvnova.player', MPV_EMBED = '@mpv';
 const ANDROID_PLAYERS = [
-  ['auto', 'Standaard: de echte mpv-app (tv: MPVNova, telefoon: mpv for Android)', ''], ['mpv', 'mpv for Android (losse app)', MPV_PKG], ['mpvnova', 'MPVNova (losse app, Android TV)', MPVNOVA_PKG],
+  ['auto', 'Standaard: ingebouwde mpv (libmpv in KinoX: telefoon = mpv for Android, tv = MPVNova)', ''], ['mpv', 'mpv for Android (losse app)', MPV_PKG], ['mpvnova', 'MPVNova (losse app, Android TV)', MPVNOVA_PKG],
   ['chooser', 'Vraag elke keer (kiezer)', ''], ['vlc', 'VLC', 'org.videolan.vlc'], ['mx', 'MX Player', 'com.mxtech.videoplayer.ad'],
   ['mxpro', 'MX Player Pro', 'com.mxtech.videoplayer.pro'], ['just', 'Just Player', 'com.brouken.player'],
   ['kodi', 'Kodi', 'org.xbmc.kodi'], ['tivimate', 'TiviMate', 'ar.tvplayer.tv'], ['custom', 'Andere app (pakketnaam)…', ''],
@@ -2195,23 +2200,18 @@ async function refreshDevInfo() {
 }
 const onTV = () => (devInfo ? !!devInfo.tv : isTV());
 // ingebouwde mpv beschikbaar? (oude build zonder libmpv → false; mislukte het 2× achter elkaar op dit toestel → losse app)
-const embedOK = () => !(devInfo && devInfo.mpvEmbedded === false) && LS.get('mpvEmbedFail', 0) < 2;
+const embedOK = () => !(devInfo && devInfo.mpvEmbedded === false);   // zit libmpv in deze build? (een mislukte start schakelt NIET blijvend over op de losse app)
 // externe mpv-app als terugval voor de ingebouwde speler (als die geïnstalleerd is)
 const mpvAppPkg = () => (devInfo && (onTV() ? (devInfo.mpvnova ? MPVNOVA_PKG : devInfo.mpv ? MPV_PKG : '') : (devInfo.mpv ? MPV_PKG : devInfo.mpvnova ? MPVNOVA_PKG : ''))) || '';
 function androidPkg() {
   const e = state.settings.ext;
   if (e.app === 'custom') return e.pkg.trim();
-  if (e.app === 'auto') {
-    // Op tv is de echte MPVNova de standaardspeler (KinoX biedt aan hem te installeren als hij ontbreekt);
-    // alleen na "nee" op dat aanbod gebruikt de tv de ingebouwde mpv.
-    // Telefoon: de echte "mpv for Android". Alleen na "nee" op het installatie-aanbod valt hij terug op de ingebouwde mpv.
-    const tv = onTV(), want = tv ? MPVNOVA_PKG : MPV_PKG;
-    if (!devInfo || (tv ? devInfo.mpvnova : devInfo.mpv) || !LS.get('realNo', 0)) return want;
-    // ingebouwde mpv (libmpv in de app; op tv met MPVNova-achtige bediening). Zit die niet in deze build of
-    // lukte hij eerder niet op dit toestel: de losse apps — tv: MPVNova (of mpv als alleen die er is), telefoon: mpv
-    if (embedOK()) return MPV_EMBED;
-    if (onTV()) return devInfo && !devInfo.mpvnova && devInfo.mpv ? MPV_PKG : MPVNOVA_PKG;
-    return MPV_PKG;
+  if (e.app === 'auto' || e.app === 'embed') {
+    // Standaard (films, series én live tv): ALTIJD de ingebouwde libmpv van KinoX zelf — op de telefoon exact die van
+    // mpv for Android, op tv die van MPVNova. De losse apps worden nooit meer uit zichzelf gekozen of aangeboden;
+    // alleen als libmpv niet in deze build zit (devInfo.mpvEmbedded === false) vallen we terug op een geïnstalleerde losse app.
+    if (!devInfo || embedOK()) return MPV_EMBED;
+    return mpvAppPkg() || (onTV() ? MPVNOVA_PKG : MPV_PKG);
   }
   return (ANDROID_PLAYERS.find(p => p[0] === e.app) || ANDROID_PLAYERS[0])[2];
 }
