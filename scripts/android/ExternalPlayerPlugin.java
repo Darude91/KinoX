@@ -152,6 +152,21 @@ public class ExternalPlayerPlugin extends Plugin {
         i.putExtra("subLang", call.getString("subLang", ""));
         i.putExtra("live", Boolean.TRUE.equals(call.getBoolean("live", false)));
         i.putExtra("tv", isTv());
+        // "Intro overslaan" (alleen series): knop in de speler zelf
+        i.putExtra("intro", Boolean.TRUE.equals(call.getBoolean("intro", false)));
+        i.putExtra("introSecs", call.getInt("introSecs", 85));
+        i.putExtra("introEnd", call.getInt("introEnd", 0));
+        // Live tv: zenderlijst (+ abonnementen voor gids/terugkijken) via een bestand — een Intent mag niet te groot worden
+        i.putExtra("catchupExt", call.getString("catchupExt", "m3u8"));
+        try {
+            org.json.JSONObject zap = call.getData() == null ? null : call.getData().optJSONObject("zap");
+            if (zap != null && zap.optJSONArray("ch") != null && zap.optJSONArray("ch").length() > 0) {
+                File f = new File(getContext().getCacheDir(), "kx_zap.json");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) { out.write(zap.toString().getBytes("UTF-8")); }
+                i.putExtra("zapFile", f.getAbsolutePath());
+                i.putExtra("zapIndex", zap.optInt("idx", 0));
+            }
+        } catch (Exception ignored) { }
         try {
             startActivityForResult(call, i, "onPlayerResult");
         } catch (Exception e) {
@@ -312,6 +327,8 @@ public class ExternalPlayerPlugin extends Plugin {
             // MX-protocol (MX, Just Player, mpv-android) en VLC gebruiken verschillende sleutels
             pos = num(b, "position", "extra_position");
             dur = num(b, "duration", "extra_duration");
+            long introEnd = num(b, "introEnd");
+            if (introEnd > 0) ret.put("introEnd", introEnd);   // ingebouwde mpv: onthouden intro-einde (s)
             String endBy = b.get("end_by") == null ? null : String.valueOf(b.get("end_by"));
             if (endBy != null) {
                 known = true;

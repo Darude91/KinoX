@@ -2179,7 +2179,7 @@ function fail(it, url, text) {
 // ---------- Externe speler ----------
 const MPV_PKG = 'is.xyz.mpv', MPVNOVA_PKG = 'app.mpvnova.player', MPV_EMBED = '@mpv';
 const ANDROID_PLAYERS = [
-  ['auto', 'Standaard: de echte mpv-app (tv: MPVNova, telefoon: mpv for Android)', ''], ['mpv', 'mpv for Android (losse app)', MPV_PKG], ['mpvnova', 'MPVNova (losse app, Android TV)', MPVNOVA_PKG],
+  ['auto', 'Standaard: ingebouwde KinoX-mpv (intro overslaan, zenderlijst, gids)', ''], ['embed', 'Ingebouwde KinoX-mpv', MPV_EMBED], ['mpv', 'mpv for Android (losse app)', MPV_PKG], ['mpvnova', 'MPVNova (losse app, Android TV)', MPVNOVA_PKG],
   ['chooser', 'Vraag elke keer (kiezer)', ''], ['vlc', 'VLC', 'org.videolan.vlc'], ['mx', 'MX Player', 'com.mxtech.videoplayer.ad'],
   ['mxpro', 'MX Player Pro', 'com.mxtech.videoplayer.pro'], ['just', 'Just Player', 'com.brouken.player'],
   ['kodi', 'Kodi', 'org.xbmc.kodi'], ['tivimate', 'TiviMate', 'ar.tvplayer.tv'], ['custom', 'Andere app (pakketnaam)…', ''],
@@ -2202,6 +2202,9 @@ function androidPkg() {
   const e = state.settings.ext;
   if (e.app === 'custom') return e.pkg.trim();
   if (e.app === 'auto') {
+    // Standaard: de ingebouwde KinoX-mpv (intro overslaan, zenderlijst, gids/terugkijken). Ontbreekt libmpv in deze build,
+    // of lukte hij eerder niet op dit toestel (embedOK), dan geldt de oude keuze hieronder: de echte MPVNova / mpv for Android.
+    if (devInfo && embedOK()) return MPV_EMBED;
     // Op tv is de echte MPVNova de standaardspeler (KinoX biedt aan hem te installeren als hij ontbreekt);
     // alleen na "nee" op dat aanbod gebruikt de tv de ingebouwde mpv.
     // Telefoon: de echte "mpv for Android". Alleen na "nee" op het installatie-aanbod valt hij terug op de ingebouwde mpv.
@@ -2483,10 +2486,21 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
     try {
       // Spelers die een afspeellijst begrijpen (MX Player) krijgen alles in één keer; bij de rest
       // start KinoX de volgende aflevering zodra de speler meldt dat de vorige uit is.
+      // Ingebouwde mpv + live tv: zenderlijst, gids en terugkijken in de speler zelf
+      const zapPayload = (pkg === MPV_EMBED && (list.live || (ctx && ctx.it && ctx.it.kind === 'live'))) ? (() => {
+        const chans = ((ctx && ctx.zap && ctx.zap.length) ? ctx.zap : (ctx && ctx.it ? [ctx.it] : [])).filter(c => c && c.url), subs = [], si = new Map();
+        const ch = chans.map(c => {
+          let s = -1;
+          if (c.subRef && c.xid != null) { const k = c.subRef.id; if (!si.has(k)) { si.set(k, subs.length); const x = xt(c.subRef); subs.push({ b: x.base, u: c.subRef.user, p: c.subRef.pass }); } s = si.get(k); }
+          return { n: c.title, u: dlExt(c.url), x: c.xid != null ? +c.xid || 0 : 0, a: c.arch ? 1 : 0, d: c.archDays || 0, s };
+        });
+        return ch.length ? { ch, subs, idx: Math.max(0, chans.indexOf(ctx && ctx.it)) } : null;
+      })() : null;
       for (let i = 0; i < list.length;) {
         const live = list.live || (ctx && ctx.it && ctx.it.kind === 'live');
         const start = live || (fromStart && i === 0) ? 0 : getPos(list[i].url);
-        const r = await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '' });
+        const r = await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '', ...(zapPayload ? { zap: zapPayload, catchupExt: state.settings.catchupExt || 'm3u8' } : {}), ...(pkg === MPV_EMBED && ctx && ctx.it && ctx.it.kind === 'series' && !live ? { intro: true, introSecs: introSecs(), introEnd: LS.get(introKey(ctx.it), 0) || 0 } : {}) });
+        if (pkg === MPV_EMBED && r.introEnd > 0 && ctx && ctx.it) LS.set(introKey(ctx.it), r.introEnd);   // intro-einde onthouden (zelfde sleutel als de webspeler)
         if (pkg === MPV_EMBED && r.error) {
           // ingebouwde mpv start niet (motor) → losse mpv-app als die er is; stream gaat niet open → webspeler proberen
           if (r.engine) LS.set('mpvEmbedFail', LS.get('mpvEmbedFail', 0) + 1);

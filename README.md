@@ -5,6 +5,12 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 
 **Downloads (Android .apk / Windows .exe):** [Releases → latest](https://github.com/Darude91/Regtur/releases/latest)
 
+## Ingebouwde mpv (Android) — intro overslaan en live tv
+- **Standaardspeler op Android = de ingebouwde mpv** (⚙ → Externe speler → "Standaard"); de losse MPVNova / mpv for Android blijven kiesbaar en dienen als terugval.
+- **mpv-opties gelijk aan mpv for Android** (profile=fast, gpu/android, mediacodec, audiotrack/opensles, display-fps, 64 MiB cache).
+- **Intro overslaan** (series): knop rechtsonder in de eerste minuten; OK op de tv, tik op de telefoon, toets **i**. Nogmaals binnen 6 s = +10 s en het intro-einde wordt voor die serie onthouden.
+- **Live tv:** ⏮/⏭ volgende en vorige zender (tv: ▲ ▼ of CH+/CH-), ☰ zenderlijst, 📅 programmagids met **terugkijken** (Xtream-timeshift) en ● Live om terug te keren. Toets **Gids** op de afstandsbediening opent de gids.
+
 ## v2.10.1 — meer radiozenders
 - **Populaire zenders staan er nu altijd in**, o.a. Qmusic, Qmusic Non-Stop, Radio 538, Sky Radio, Radio Veronica, Radio 10, SLAM!, 100% NL, Sublime, Joe, Radio Decibel, Arrow Classic Rock, KINK en Classic NL. Ontbreekt er een in de database, dan zoekt KinoX hem op naam op; lukt dat niet, dan staat er een vaste reserve-stream klaar (Qmusic, 538, Sky Radio, Veronica, Radio 10, SLAM!).
 - Nieuwe chip **⭐ Populair** bovenaan de Radio-lijst.
