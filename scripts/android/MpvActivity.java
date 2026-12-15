@@ -167,6 +167,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private long tuneUntil;
     private double tuneTarget;
     private String digitBuf = "";
+    private Ch cuCh; private Prog cuProg; private int cuTry; private String cuAlt = "";
     private final List<Prog> epgRows = new ArrayList<>();
     private boolean panelIsEpg;
 
@@ -401,7 +402,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             if (d > 0) dur = d;
             boolean idle = "yes".equals(Mpv.get("idle-active"));
             if (loaded && !idle) sawBusy = true;
-            if (!started && p >= 0 && loaded && !idle) { started = true; everStarted = true; startedAt = now; firstPos = p; }
+            if (!started && p >= 0 && loaded && !idle) { started = true; everStarted = true; startedAt = now; firstPos = p; if (catchup && cuTry == 1 && !cuAlt.isEmpty()) catchupExt = cuAlt; }
             if (started && Double.isNaN(timeOff) && live) {          // klok van de buffer afstemmen op de afspeelklok (live-rand = nu)
                 double end = num(Mpv.get("demuxer-cache-time"));
                 if (end > 0 && pos >= 0) timeOff = end - pos;
@@ -413,6 +414,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             else if (!streamDead) {
                 if (loaded && idle && !started && (sawBusy || now - loadedAt > 8000)) { if (streamFailed("de stream kon niet geopend worden")) return; }
                 else if (!started && usedFast && !triedOrig && now - loadedAt > 12000) retryOriginal();
+                else if (!started && catchup && cuTry < 1 && now - loadedAt > 12000) catchupFallback();
+                else if (!started && catchup && cuTry >= 1 && now - loadedAt > 15000) { osd("Terugkijken lukt niet bij deze provider — terug naar live"); goLive(); }
                 else if (!started && now - openedAt > 45000) { if (streamFailed("geen beeld na 45 s")) return; }
             }
 
@@ -450,6 +453,12 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private boolean streamFailed(String msg) {
+        if (catchup) {
+            if (catchupFallback()) return false;
+            osd("Terugkijken lukt niet bij deze provider — terug naar live");
+            goLive();
+            return false;
+        }
         if (usedFast && !triedOrig) { retryOriginal(); return false; }
         if (everStarted) { stopDead("Zender niet te openen — kies een andere"); return false; }
         fail(msg, false);
@@ -746,13 +755,15 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         }, "kx-epg").start();
     }
 
-    private String catchupUrl(Ch c, Prog p) {
+    private String catchupUrl(Ch c, Prog p) { return catchupUrl(c, p, catchupExt); }
+
+    private String catchupUrl(Ch c, Prog p, String ext) {
         Prov pv = provs.get(c.p);
         String st = p.startStr != null && p.startStr.matches("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d.*")
                 ? p.startStr.substring(0, 10) + ":" + p.startStr.substring(11, 13) + "-" + p.startStr.substring(14, 16)
                 : new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT).format(new Date(p.start * 1000));
         long mins = Math.max(1, (long) Math.ceil((p.stop - p.start) / 60.0));
-        return pv.base + "/timeshift/" + enc(pv.user) + "/" + enc(pv.pass) + "/" + mins + "/" + st + "/" + c.x + "." + catchupExt;
+        return pv.base + "/timeshift/" + enc(pv.user) + "/" + enc(pv.pass) + "/" + mins + "/" + st + "/" + c.x + "." + ext;
     }
 
     private void playCatchup(Ch c, Prog p) {
@@ -761,7 +772,18 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         titleV.setText(ttl); epgV.setText("⏪ Terugkijken · " + hhmm(p.start) + "–" + hhmm(p.stop));
         seek.setMax(1); seek.setProgress(0);
         osd("⏪ " + p.title);
+        cuCh = c; cuProg = p; cuTry = 0; cuAlt = "";
         startStream(catchupUrl(c, p), ttl);
+    }
+
+    /** Terugkijken startte niet: eenmalig het andere formaat (.ts / .m3u8) proberen. */
+    private boolean catchupFallback() {
+        if (cuTry >= 1 || cuCh == null || cuProg == null) return false;
+        cuTry++;
+        cuAlt = catchupExt.equals("ts") ? "m3u8" : "ts";
+        osd("Terugkijken: formaat ." + cuAlt + " proberen…");
+        startStream(catchupUrl(cuCh, cuProg, cuAlt), curTitle);
+        return true;
     }
 
     /** Past de knoppen aan op live / terugkijken / film. */

@@ -10,6 +10,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.4 — terugkijken in de ingebouwde mpv robuuster
+Start een terugkijk-programma niet binnen ±12 s, dan probeert de speler automatisch het andere formaat (.ts of .m3u8) en onthoudt wat werkt. Lukt dat ook niet, dan meldt hij dat en gaat terug naar live (in plaats van stil te blijven staan).
+
 ## v2.10.3 — intro overslaan, live-bediening, terugkijken en timeshift (ingebouwde mpv)
 - **Series:** knop *Intro overslaan ⏭* rechtsonder (zelfde gedrag als in de webspeler: nog eens drukken = 10 s verder en het intro-einde voor die serie onthouden; instelling “intro-seconden” blijft gelden). Op tv: OK opent de bediening en zet de focus op de knop.
 - **Live tv, sneller starten:** Xtream-zenders starten als `.ts` in plaats van `.m3u8` (valt automatisch terug op het origineel als dat niet lukt), met kortere analyse bij het openen en zonder wachten op de cache.
