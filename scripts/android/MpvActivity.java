@@ -200,8 +200,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         introSecs = in.getIntExtra("introSecs", 0);
         introEnd = in.getIntExtra("introEnd", 0);
         tsMB = in.getIntExtra("tsMB", 0);
-        String ce = in.getStringExtra("catchupExt");
-        if (ce != null && !ce.isEmpty()) catchupExt = ce;
+        catchupExt = "ts";   // terugkijken: .ts als eerste keus (werkt bij providers waar .m3u8 niet start); .m3u8 is het vangnet
         curUrl = url; curTitle = title;
         String zf = in.getStringExtra("zapFile");
         if (zf != null && live) loadZap(zf, in.getIntExtra("zapIndex", 0));

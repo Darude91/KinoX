@@ -10,6 +10,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.5 — terugkijken in de ingebouwde mpv start met .ts
+Terugkijken probeert nu eerst `.ts` en valt pas daarna terug op `.m3u8` (de webspeler houdt de instelling “Terugkijk-formaat”).
+
 ## v2.10.4 — terugkijken in de ingebouwde mpv robuuster
 Start een terugkijk-programma niet binnen ±12 s, dan probeert de speler automatisch het andere formaat (.ts of .m3u8) en onthoudt wat werkt. Lukt dat ook niet, dan meldt hij dat en gaat terug naar live (in plaats van stil te blijven staan).
 
