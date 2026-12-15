@@ -152,6 +152,22 @@ public class ExternalPlayerPlugin extends Plugin {
         i.putExtra("subLang", call.getString("subLang", ""));
         i.putExtra("live", Boolean.TRUE.equals(call.getBoolean("live", false)));
         i.putExtra("tv", isTv());
+        JSONObject d = call.getData();
+        if (d != null) {
+            i.putExtra("introSecs", d.optInt("introSecs", 0));      // series: knop "Intro overslaan"
+            i.putExtra("introEnd", d.optInt("introEnd", 0));
+            i.putExtra("tsMB", d.optInt("tsMB", 0));                 // live: grootte terugkijk-buffer
+            i.putExtra("catchupExt", d.optString("catchupExt", "m3u8"));
+            JSONObject z = d.optJSONObject("zapData");               // live: zenderlijst + gids-gegevens (via bestand: kan groot zijn)
+            if (z != null) {
+                try {
+                    File f = new File(getContext().getCacheDir(), "kx-zap.json");
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(z.toString().getBytes("UTF-8")); }
+                    i.putExtra("zapFile", f.getPath());
+                    i.putExtra("zapIndex", d.optInt("zapIndex", 0));
+                } catch (Exception ignored) { }
+            }
+        }
         try {
             startActivityForResult(call, i, "onPlayerResult");
         } catch (Exception e) {
@@ -321,6 +337,11 @@ public class ExternalPlayerPlugin extends Plugin {
                 known = true;
                 completed = dur - pos <= Math.max(15000L, dur / 33);   // laatste ~3% / 15 s telt als uitgekeken
             }
+        }
+        if (data != null && data.getExtras() != null) {
+            long ie = num(data.getExtras(), "introEnd"), zi = num(data.getExtras(), "zapIndex");
+            if (ie > 0) ret.put("introEnd", ie);
+            if (zi >= 0) ret.put("zapIndex", zi);
         }
         JSArray urls = call.getArray("urls");
         String pkg = call.getString("package", "");

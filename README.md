@@ -10,6 +10,13 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.3 — intro overslaan, live-bediening, terugkijken en timeshift (ingebouwde mpv)
+- **Series:** knop *Intro overslaan ⏭* rechtsonder (zelfde gedrag als in de webspeler: nog eens drukken = 10 s verder en het intro-einde voor die serie onthouden; instelling “intro-seconden” blijft gelden). Op tv: OK opent de bediening en zet de focus op de knop.
+- **Live tv, sneller starten:** Xtream-zenders starten als `.ts` in plaats van `.m3u8` (valt automatisch terug op het origineel als dat niet lukt), met kortere analyse bij het openen en zonder wachten op de cache.
+- **Zappen:** ⏮ / ⏭ in de bediening, ▲▼ (tv), kanaaltoetsen en cijfertoetsen (nummer intikken); zenders wisselen binnen dezelfde speler (geen herstart).
+- **☰ Zenderlijst** en **📅 Gids** (nu/straks bovenin, volledige gids per dag). Programma's in het archief: tik/OK = ⏪ terugkijken, “● Naar live” brengt je terug.
+- **Timeshift:** live pauzeren en terugspoelen (±10 s knoppen, ◀ ▶ op tv); “⏪ −m:ss” toont de achterstand, “⏭ Live” springt terug. Buffer in het geheugen, volgens de instelling “Live terugspoelen (MB)”, max. 256 MB (telefoon) / 128 MB (tv).
+
 ## v2.10.2 — ingebouwde libmpv altijd eerste keus
 In de stand “Standaard” start KinoX voor films, series en live tv nu altijd de **ingebouwde libmpv** (telefoon: die van mpv for Android, tv: die van MPVNova). De losse apps worden niet meer eerst gekozen en er verschijnt geen installatie-dialoog meer; ze zijn alleen nog een vangnet als de ingebouwde mpv echt niet kan starten. Een mislukte start schakelt ook niet meer blijvend over op de losse app.
 

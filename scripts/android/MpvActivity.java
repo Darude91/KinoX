@@ -25,7 +25,11 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.util.Base64;
+import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
+import android.widget.ListView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -35,6 +39,17 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -135,6 +150,26 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private long openedAt, loadedAt, startedAt, lastInput;
     private double pos = -1, dur = -1;
 
+    // live: zenderlijst, gids, terugkijken, timeshift  +  intro overslaan
+    static final class Ch { String t, u; int x = -1, p = -1, a; }
+    static final class Prov { String base, user, pass; }
+    static final class Prog { String title, desc, startStr; long start, stop; }
+    private final List<Ch> chans = new ArrayList<>();
+    private final List<Prov> provs = new ArrayList<>();
+    private final Map<String, Object[]> epgCache = new HashMap<>();
+    private int cur;
+    private String catchupExt = "m3u8", curUrl, curTitle;
+    private boolean catchup, usedFast, triedOrig, streamDead, everStarted, panelShown, firstLoad = true;
+    private double firstPos = -1, timeOff = Double.NaN;
+    private long lastReload;
+    private int introSecs, introEnd, tsMB, newIntroEnd;
+    private boolean introDone;
+    private long tuneUntil;
+    private double tuneTarget;
+    private String digitBuf = "";
+    private final List<Prog> epgRows = new ArrayList<>();
+    private boolean panelIsEpg;
+
     // ------------------------------------------------------------------ bediening
     private FrameLayout root;
     private SurfaceView surface;
@@ -142,7 +177,11 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private TextView titleV, timeV, osdV;
     private ProgressBar spinner;
     private SeekBar seek;
-    private Button playB, backB, fwdB, subB, audB, closeB;
+    private Button playB, backB, fwdB, subB, audB, closeB, prevB, nextB, listB, epgB, liveB, introB;
+    private TextView epgV, panelTitle;
+    private LinearLayout panel;
+    private ListView panelList;
+    private RowAdapter adapter;
     private boolean barShown;
     private float density;
 
@@ -157,6 +196,14 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         startMs = in.getLongExtra("position", 0);
         tv = in.getBooleanExtra("tv", false);
         live = in.getBooleanExtra("live", false);
+        introSecs = in.getIntExtra("introSecs", 0);
+        introEnd = in.getIntExtra("introEnd", 0);
+        tsMB = in.getIntExtra("tsMB", 0);
+        String ce = in.getStringExtra("catchupExt");
+        if (ce != null && !ce.isEmpty()) catchupExt = ce;
+        curUrl = url; curTitle = title;
+        String zf = in.getStringExtra("zapFile");
+        if (zf != null && live) loadZap(zf, in.getIntExtra("zapIndex", 0));
         density = getResources().getDisplayMetrics().density * (tv ? 1.15f : 1f);
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -174,6 +221,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         surface.getHolder().addCallback(this);
         openedAt = SystemClock.uptimeMillis();
         h.post(tick);
+        refreshEpgLine();
     }
 
     /**
@@ -248,6 +296,18 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         Mpv.opt("demuxer-max-bytes", tv ? "64MiB" : "160MiB");
         Mpv.opt("demuxer-max-back-bytes", tv ? "16MiB" : "48MiB");
         Mpv.opt("demuxer-readahead-secs", live ? "10" : "40");
+        if (live) {
+            // live: groot terugkijk-/pauzeer-buffer in het geheugen (timeshift) en snellere start
+            int ts = Math.max(32, Math.min(tsMB > 0 ? tsMB : 256, tv ? 128 : 256));
+            Mpv.opt("demuxer-max-bytes", (ts / 2) + "MiB");
+            Mpv.opt("demuxer-max-back-bytes", (ts / 2) + "MiB");
+            Mpv.opt("demuxer-readahead-secs", "3600");            // blijf doorlezen tijdens pauze, tot de buffer vol is
+            Mpv.opt("force-seekable", "yes");                      // terugspoelen binnen de buffer ook bij live streams
+            Mpv.opt("cache-pause-initial", "no");                  // meteen beginnen met afspelen
+            Mpv.opt("demuxer-lavf-analyzeduration", "1.5");        // minder lang proberen voor de eerste beelden
+            Mpv.opt("demuxer-lavf-probesize", "1500000");
+            Mpv.opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
+        }
         Mpv.opt("hls-bitrate", "max");                          // hoogste kwaliteit, net als de rest van KinoX
         Mpv.opt("slang", "nl,nld,dut,nl-NL,nl-BE,en,eng");     // ingebouwd Nederlands spoor, anders Engels
         Mpv.opt("sub-scale-with-window", "yes");
@@ -263,11 +323,43 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private void loadFile() {
         if (loaded) return;
         loaded = true;
+        startStream(url, title);
+        firstLoad = false;
+    }
+
+    /** Xtream-live: ".ts" start veel sneller dan ".m3u8" (geen playlist + segmenten ophalen); bij mislukken vallen we terug op het origineel. */
+    private static String fastLive(String u) {
+        return u.replaceFirst("(?i)^(https?://.+?/live/[^/]+/[^/]+/[^/.?]+)\\.m3u8$", "$1.ts");
+    }
+
+    private void resetPlayback() {
+        long now = SystemClock.uptimeMillis();
+        loaded = true; started = false; sawBusy = false; subChecked = true; streamDead = false;
+        loadedAt = now; openedAt = now; pos = -1; dur = -1; firstPos = -1; timeOff = Double.NaN;
+        introDone = false; tuneUntil = 0;
+    }
+
+    private void startStream(String orig, String ttl) {
+        curUrl = orig; curTitle = ttl;
+        String target = orig.startsWith("file://") ? Uri.parse(orig).getPath() : orig;
+        usedFast = false; triedOrig = false;
+        if (live && !catchup) {
+            String f = fastLive(target);
+            if (!f.equals(target)) { usedFast = true; target = f; }
+        }
+        resetPlayback();
         loadedAt = SystemClock.uptimeMillis();
-        String target = url.startsWith("file://") ? Uri.parse(url).getPath() : url;
-        if (!live && startMs > 1000) Mpv.prop("start", String.format(Locale.US, "%.1f", startMs / 1000.0));
-        if (title != null && !title.isEmpty()) Mpv.prop("force-media-title", title);
+        subChecked = !(firstLoad && !live && !catchup);   // alleen bij films/series een ondertitel zoeken
+        if (ttl != null && !ttl.isEmpty()) Mpv.prop("force-media-title", ttl);
+        Mpv.prop("start", (!live && !catchup && firstLoad && startMs > 1000) ? String.format(Locale.US, "%.1f", startMs / 1000.0) : "none");
         Mpv.cmd("loadfile", target);
+    }
+
+    private void retryOriginal() {
+        triedOrig = true; usedFast = false;
+        String t = curUrl.startsWith("file://") ? Uri.parse(curUrl).getPath() : curUrl;
+        resetPlayback();
+        Mpv.cmd("loadfile", t);
     }
 
     // ------------------------------------------------------------------ oppervlak
@@ -309,27 +401,79 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             if (d > 0) dur = d;
             boolean idle = "yes".equals(Mpv.get("idle-active"));
             if (loaded && !idle) sawBusy = true;
-            if (!started && p >= 0 && loaded && !idle) { started = true; startedAt = now; }
+            if (!started && p >= 0 && loaded && !idle) { started = true; everStarted = true; startedAt = now; firstPos = p; }
+            if (started && Double.isNaN(timeOff) && live) {          // klok van de buffer afstemmen op de afspeelklok (live-rand = nu)
+                double end = num(Mpv.get("demuxer-cache-time"));
+                if (end > 0 && pos >= 0) timeOff = end - pos;
+            }
 
             if (started && !subChecked && now - startedAt > 4000) { subChecked = true; maybeAddSub(); }
-            if (started && "yes".equals(Mpv.get("eof-reached"))) { done(true); return; }
-            if (loaded && idle && !started && (sawBusy || now - loadedAt > 8000)) { fail("de stream kon niet geopend worden", false); return; }
-            if (started && idle) { done(dur > 0 && pos >= dur - Math.max(15, dur / 33)); return; }
-            if (!started && now - openedAt > 45000) { fail("geen beeld na 45 s", false); return; }
+            if (started && "yes".equals(Mpv.get("eof-reached"))) { if (onEnd(now, true)) return; }
+            else if (started && idle) { if (onEnd(now, false)) return; }
+            else if (!streamDead) {
+                if (loaded && idle && !started && (sawBusy || now - loadedAt > 8000)) { if (streamFailed("de stream kon niet geopend worden")) return; }
+                else if (!started && usedFast && !triedOrig && now - loadedAt > 12000) retryOriginal();
+                else if (!started && now - openedAt > 45000) { if (streamFailed("geen beeld na 45 s")) return; }
+            }
 
             boolean paused = "yes".equals(Mpv.get("pause"));
             boolean buffering = "yes".equals(Mpv.get("paused-for-cache")) || "yes".equals(Mpv.get("seeking"));
-            spinner.setVisibility(!started || buffering ? View.VISIBLE : View.GONE);
+            spinner.setVisibility((!started && !streamDead) || buffering ? View.VISIBLE : View.GONE);
             playB.setText(paused ? "▶" : "❚❚");
-            if (!live && dur > 0) {
+            if (live) {
+                double b = behindLive();
+                timeV.setText(b > 3 ? "⏪ −" + fmt(b) : "● LIVE");
+                liveB.setVisibility(b > 3 ? View.VISIBLE : View.GONE);
+            } else if (dur > 0) {
                 if (seek.getMax() != (int) dur) seek.setMax((int) dur);
                 if (!touchSeeking && !seek.isFocused()) seek.setProgress((int) Math.max(0, pos));
                 if (!touchSeeking) timeV.setText(fmt(pos) + " / " + fmt(dur));
-            } else timeV.setText(live ? "● LIVE" : fmt(pos));
-            if (barShown && !paused && now - lastInput > (tv ? 5000 : 4000)) hideBar();
+            } else timeV.setText(fmt(pos));
+            updateIntro(now);
+            if (barShown && !paused && !panelShown && now - lastInput > (tv ? 5000 : 4000)) hideBar();
             h.postDelayed(this, 500);
         }
     };
+
+    /** Einde van de stream. true = activiteit is afgesloten. */
+    private boolean onEnd(long now, boolean eof) {
+        if (catchup) { goLive(); return false; }
+        if (live) {
+            if (now - lastReload < 8000) { stopDead("Zender is gestopt"); return false; }
+            lastReload = now;
+            osd("Opnieuw verbinden…");
+            reloadCurrent();
+            return false;
+        }
+        done(eof || (dur > 0 && pos >= dur - Math.max(15, dur / 33)));
+        return true;
+    }
+
+    private boolean streamFailed(String msg) {
+        if (usedFast && !triedOrig) { retryOriginal(); return false; }
+        if (everStarted) { stopDead("Zender niet te openen — kies een andere"); return false; }
+        fail(msg, false);
+        return true;
+    }
+
+    private void stopDead(String msg) { streamDead = true; spinner.setVisibility(View.GONE); osd(msg); showBar(); }
+
+    private void reloadCurrent() { startStream(curUrl, curTitle); }
+
+    /** Hoeveel seconden we achter de live-rand zitten (alleen live). */
+    private double behindLive() {
+        if (!started || pos < 0) return 0;
+        double end = num(Mpv.get("demuxer-cache-time"));
+        if (end > 0 && !Double.isNaN(timeOff)) return Math.max(0, end - timeOff - pos);
+        return Math.max(0, (SystemClock.uptimeMillis() - startedAt) / 1000.0 - (pos - firstPos));
+    }
+
+    /** Hoeveel seconden er nog terug te spoelen is binnen de buffer; -1 = onbekend. */
+    private double rewindable() {
+        double st = num(Mpv.get("demuxer-cache-state/seekable-ranges/0/start"));
+        if (st < 0 || Double.isNaN(timeOff)) return -1;
+        return Math.max(0, pos - (st - timeOff));
+    }
 
     /** OpenSubtitles-ondertitel toevoegen als de stream geen Nederlands spoor heeft (Engels alleen als er helemaal niets is). */
     private void maybeAddSub() {
@@ -359,10 +503,12 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         Intent r = new Intent();
         long pms = (long) (Math.max(0, pos) * 1000), dms = (long) (Math.max(0, dur) * 1000);
         if (completed && dms > 0) pms = dms;
-        if (!live) {
+        if (!live && !catchup) {
             if (pms > 0) r.putExtra("position", (int) Math.min(pms, Integer.MAX_VALUE));
             if (dms > 0) r.putExtra("duration", (int) Math.min(dms, Integer.MAX_VALUE));
         }
+        if (newIntroEnd > 0) r.putExtra("introEnd", newIntroEnd);
+        if (!chans.isEmpty()) r.putExtra("zapIndex", cur);
         r.putExtra("end_by", completed ? "playback_completion" : "user");
         setResult(RESULT_OK, r);
         finish();
@@ -413,25 +559,380 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void seekBy(int s) {
-        if (live || !started) return;
+        if (!started) return;
+        if (live) {                                   // timeshift: terug/vooruit binnen de buffer
+            if (s > 0) {
+                double b = behindLive();
+                if (b < 2) { osd("● LIVE"); return; }
+                s = (int) Math.min(s, Math.max(1, b - 1));
+            } else {
+                double r = rewindable();
+                if (r >= 0 && r < 2) { osd("Verder terug kan niet"); return; }
+                if (r >= 0) s = -(int) Math.min(-s, Math.max(1, r - 1));
+            }
+            Mpv.cmd("seek", String.valueOf(s), "relative");
+            h.postDelayed(() -> { double b = behindLive(); osd(b > 3 ? "⏪ −" + fmt(b) : "● LIVE"); }, 300);
+            return;
+        }
         Mpv.cmd("seek", String.valueOf(s), "relative");
         double t = Math.max(0, pos + s);
         osd((s > 0 ? "+" : "−") + Math.abs(s) + " s   " + fmt(t) + (dur > 0 ? " / " + fmt(dur) : ""));
+    }
+
+    /** Terug naar de live-uitzending (na pauzeren/terugspoelen of terugkijken). */
+    private void goLive() {
+        if (catchup) {
+            catchup = false; live = true; applyMode();
+            if (!chans.isEmpty()) { switchTo(cur); return; }
+            reloadCurrent(); return;
+        }
+        double end = num(Mpv.get("demuxer-cache-time"));
+        if (end > 0) Mpv.cmd("seek", String.valueOf(end - 0.8), "absolute"); else { reloadCurrent(); return; }
+        Mpv.prop("pause", "no");
+        h.postDelayed(() -> { if (!finished && live && behindLive() > 8) reloadCurrent(); }, 3000);
+    }
+
+    // ------------------------------------------------------------------ intro overslaan (series)
+    private void updateIntro(long now) {
+        boolean can = introSecs > 0 && !live && !catchup && started;
+        if (!can) { introB.setVisibility(View.GONE); return; }
+        if (now < tuneUntil) { introB.setText("+10 s meer ⏭"); introB.setVisibility(View.VISIBLE); return; }
+        if (!introDone && pos > 1 && pos < Math.max(300, introEnd + 5)) { introB.setText("Intro overslaan ⏭"); introB.setVisibility(View.VISIBLE); }
+        else introB.setVisibility(View.GONE);
+    }
+
+    private void introPress() {
+        if (introSecs <= 0 || live || catchup || !started) return;
+        long now = SystemClock.uptimeMillis();
+        double cap = dur > 60 ? dur - 5 : 1e9;
+        if (now < tuneUntil) {                        // nog eens: 10 s verder en het intro-einde voor deze serie onthouden
+            tuneTarget = Math.min(tuneTarget + 10, cap);
+            newIntroEnd = (int) Math.round(tuneTarget); introEnd = newIntroEnd;
+            osd("Intro-einde onthouden (" + fmt(tuneTarget) + ")");
+        } else {
+            double t = Math.max(0, pos);
+            tuneTarget = Math.min(introEnd > t + 3 ? introEnd : t + introSecs, cap);
+            introDone = true;
+            osd("Intro overgeslagen");
+        }
+        tuneUntil = now + 6000;
+        Mpv.cmd("seek", String.format(Locale.US, "%.1f", tuneTarget), "absolute");
+        Mpv.prop("pause", "no");
+        introB.setText("+10 s meer ⏭"); introB.setVisibility(View.VISIBLE);
+        lastInput = now;
+    }
+
+    // ------------------------------------------------------------------ zenders, gids, terugkijken
+    private void loadZap(String file, int idx) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[16384]; int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            JSONObject j = new JSONObject(o.toString("UTF-8"));
+            JSONArray pa = j.optJSONArray("prov"), ca = j.optJSONArray("ch");
+            if (pa != null) for (int i = 0; i < pa.length(); i++) {
+                JSONObject x = pa.getJSONObject(i); Prov pv = new Prov();
+                pv.base = x.optString("base", "").replaceAll("/+$", ""); pv.user = x.optString("user", ""); pv.pass = x.optString("pass", "");
+                provs.add(pv);
+            }
+            if (ca != null) for (int i = 0; i < ca.length(); i++) {
+                JSONObject x = ca.getJSONObject(i); Ch c = new Ch();
+                c.t = x.optString("t", ""); c.u = x.optString("u", ""); c.x = x.optInt("x", -1); c.p = x.optInt("p", -1); c.a = x.optInt("a", 0);
+                if (!c.u.isEmpty()) chans.add(c);
+            }
+            cur = Math.max(0, Math.min(idx, chans.size() - 1));
+        } catch (Throwable ignored) { chans.clear(); }
+    }
+
+    private boolean zapMode() { return chans.size() > 1; }
+
+    private boolean epgAvail() {
+        if (chans.isEmpty()) return false;
+        Ch c = chans.get(cur);
+        return c.x >= 0 && c.p >= 0 && c.p < provs.size();
+    }
+
+    private void zap(int d) { if (zapMode()) switchTo(cur + d); }
+
+    private void switchTo(int idx) {
+        if (chans.isEmpty()) return;
+        int n = chans.size();
+        cur = ((idx % n) + n) % n;
+        Ch c = chans.get(cur);
+        catchup = false; live = true;
+        applyMode();
+        titleV.setText(c.t);
+        epgV.setText("");
+        osd((cur + 1) + " · " + c.t);
+        startStream(c.u, c.t);
+        refreshEpgLine();
+    }
+
+    private static String enc(String v) {
+        try { return URLEncoder.encode(v, "UTF-8").replace("+", "%20"); } catch (Exception e) { return v; }
+    }
+
+    private static String httpGet(String u, int timeout) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+        c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
+        c.setRequestProperty("User-Agent", "KinoX");
+        c.setInstanceFollowRedirects(true);
+        try (InputStream in = c.getInputStream()) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[16384]; int n; long tot = 0;
+            while ((n = in.read(b)) > 0) { o.write(b, 0, n); tot += n; if (tot > 8_000_000) break; }
+            return o.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+
+    private static String b64(String t) {
+        if (t == null || t.isEmpty()) return "";
+        if (!t.matches("[A-Za-z0-9+/=]+") || t.length() % 4 != 0) return t;
+        try {
+            String d = new String(Base64.decode(t, Base64.DEFAULT), "UTF-8");
+            for (int i = 0; i < d.length(); i++) { char ch = d.charAt(i); if (ch < 9 || ch == '\uFFFD') return t; }
+            return d;
+        } catch (Throwable e) { return t; }
+    }
+
+    private static List<Prog> parseEpg(String body) throws Exception {
+        List<Prog> out = new ArrayList<>();
+        JSONArray a = new JSONObject(body).optJSONArray("epg_listings");
+        if (a == null) return out;
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject r = a.optJSONObject(i); if (r == null) continue;
+            Prog p = new Prog();
+            p.title = b64(r.optString("title", "")); p.desc = b64(r.optString("description", ""));
+            p.startStr = r.optString("start", "");
+            p.start = r.optLong("start_timestamp", 0); p.stop = r.optLong("stop_timestamp", 0);
+            try { if (p.start <= 0 && !p.startStr.isEmpty()) p.start = f.parse(p.startStr).getTime() / 1000; } catch (Throwable ignored) { }
+            try { if (p.stop <= 0) p.stop = f.parse(r.optString("end", "")).getTime() / 1000; } catch (Throwable ignored) { }
+            if (!p.title.isEmpty() && p.start > 0 && p.stop > p.start) out.add(p);
+        }
+        Collections.sort(out, new Comparator<Prog>() { @Override public int compare(Prog x, Prog y) { return Long.compare(x.start, y.start); } });
+        return out;
+    }
+
+    /** Programma's van een zender; short = alleen nu/straks (snel), anders de hele gids incl. archief. */
+    private List<Prog> epgFor(Ch c, boolean shortOnly) {
+        if (c.x < 0 || c.p < 0 || c.p >= provs.size()) return new ArrayList<>();
+        Prov pv = provs.get(c.p);
+        String key = (shortOnly ? "s" : "f") + c.p + ":" + c.x;
+        synchronized (epgCache) {
+            Object[] e = epgCache.get(key);
+            if (e != null && System.currentTimeMillis() - (Long) e[0] < 5 * 60000L) { @SuppressWarnings("unchecked") List<Prog> l = (List<Prog>) e[1]; return l; }
+        }
+        String api = pv.base + "/player_api.php?username=" + enc(pv.user) + "&password=" + enc(pv.pass);
+        List<Prog> out = new ArrayList<>();
+        if (!shortOnly) { try { out = parseEpg(httpGet(api + "&action=get_simple_data_table&stream_id=" + c.x, 25000)); } catch (Throwable ignored) { } }
+        if (out.isEmpty()) { try { out = parseEpg(httpGet(api + "&action=get_short_epg&stream_id=" + c.x + "&limit=" + (shortOnly ? 4 : 60), 20000)); } catch (Throwable ignored) { } }
+        synchronized (epgCache) { epgCache.put(key, new Object[]{ System.currentTimeMillis(), out }); }
+        return out;
+    }
+
+    private static String hhmm(long t) { return new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(t * 1000)); }
+
+    private void refreshEpgLine() {
+        if (!epgAvail()) return;
+        final Ch c = chans.get(cur); final int idx = cur;
+        new Thread(() -> {
+            List<Prog> l = epgFor(c, true);
+            long now = System.currentTimeMillis() / 1000;
+            Prog nu = null, nx = null;
+            for (Prog p : l) { if (p.start <= now && p.stop > now) nu = p; else if (p.start > now && nx == null) nx = p; }
+            final String line = (nu != null ? "Nu: " + nu.title + " (" + hhmm(nu.start) + "–" + hhmm(nu.stop) + ")" : "") + (nx != null ? (nu != null ? "  ·  " : "") + "Straks: " + nx.title + " (" + hhmm(nx.start) + ")" : "");
+            runOnUiThread(() -> { if (!finished && idx == cur && live) epgV.setText(line); });
+        }, "kx-epg").start();
+    }
+
+    private String catchupUrl(Ch c, Prog p) {
+        Prov pv = provs.get(c.p);
+        String st = p.startStr != null && p.startStr.matches("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d.*")
+                ? p.startStr.substring(0, 10) + ":" + p.startStr.substring(11, 13) + "-" + p.startStr.substring(14, 16)
+                : new SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT).format(new Date(p.start * 1000));
+        long mins = Math.max(1, (long) Math.ceil((p.stop - p.start) / 60.0));
+        return pv.base + "/timeshift/" + enc(pv.user) + "/" + enc(pv.pass) + "/" + mins + "/" + st + "/" + c.x + "." + catchupExt;
+    }
+
+    private void playCatchup(Ch c, Prog p) {
+        catchup = true; live = false; applyMode();
+        String ttl = c.t + " — " + p.title;
+        titleV.setText(ttl); epgV.setText("⏪ Terugkijken · " + hhmm(p.start) + "–" + hhmm(p.stop));
+        seek.setMax(1); seek.setProgress(0);
+        osd("⏪ " + p.title);
+        startStream(catchupUrl(c, p), ttl);
+    }
+
+    /** Past de knoppen aan op live / terugkijken / film. */
+    private void applyMode() {
+        seek.setVisibility(live ? View.INVISIBLE : View.VISIBLE);
+        seek.setFocusable(!live);
+        int zv = zapMode() ? View.VISIBLE : View.GONE;
+        prevB.setVisibility(zv); nextB.setVisibility(zv); listB.setVisibility(zv);
+        epgB.setVisibility(epgAvail() ? View.VISIBLE : View.GONE);
+        liveB.setVisibility(catchup ? View.VISIBLE : View.GONE);
+        if (!live) liveB.setText("● Naar live"); else liveB.setText("⏭ Live");
+        if (live || catchup) introB.setVisibility(View.GONE);
+    }
+
+    // ------------------------------------------------------------------ zijpaneel: zenderlijst + gids
+    private final class RowAdapter extends BaseAdapter {
+        final List<String> text = new ArrayList<>(); final List<Integer> kind = new ArrayList<>();   // 0 gewoon, 1 kop, 2 nu/huidige, 3 gedimd
+        void set(List<String> t, List<Integer> k) { text.clear(); kind.clear(); text.addAll(t); kind.addAll(k); notifyDataSetChanged(); }
+        @Override public int getCount() { return text.size(); }
+        @Override public Object getItem(int i) { return text.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+        @Override public boolean isEnabled(int i) { return kind.get(i) != 1; }
+        @Override public View getView(int i, View v, ViewGroup parent) {
+            TextView t = v instanceof TextView ? (TextView) v : new TextView(MpvActivity.this);
+            int k = kind.get(i);
+            t.setText(text.get(i));
+            t.setTextSize(tv ? 18 : 15);
+            t.setPadding(dp(16), dp(k == 1 ? 14 : 10), dp(12), dp(k == 1 ? 4 : 10));
+            t.setTypeface(k == 2 || k == 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            t.setTextColor(k == 1 ? 0xFFF5A524 : k == 2 ? Color.WHITE : k == 3 ? 0x88FFFFFF : 0xFFE6E6E6);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            return t;
+        }
+    }
+
+    private void openPanel(boolean epg) {
+        panelIsEpg = epg; panelShown = true;
+        hideBar();
+        panel.setVisibility(View.VISIBLE);
+        panelList.requestFocus();
+    }
+
+    private void closePanel() {
+        panelShown = false;
+        panel.setVisibility(View.GONE);
+        root.requestFocus();
+        immersive();
+    }
+
+    private void openChannelList() {
+        if (!zapMode()) return;
+        epgRows.clear();
+        List<String> t = new ArrayList<>(); List<Integer> k = new ArrayList<>();
+        for (int i = 0; i < chans.size(); i++) { t.add((i + 1) + "  " + chans.get(i).t); k.add(i == cur ? 2 : 0); }
+        panelTitle.setText("☰ Zenders");
+        adapter.set(t, k);
+        openPanel(false);
+        panelList.setSelection(Math.max(0, cur - 3));
+        panelList.setItemChecked(cur, false);
+    }
+
+    private void openEpg() {
+        if (!epgAvail()) { showBar(); return; }
+        final Ch c = chans.get(cur); final int idx = cur;
+        epgRows.clear();
+        panelTitle.setText("📅 " + c.t);
+        List<String> t = new ArrayList<>(); List<Integer> k = new ArrayList<>();
+        t.add("Gids laden…"); k.add(3);
+        adapter.set(t, k);
+        openPanel(true);
+        new Thread(() -> {
+            final List<Prog> l = epgFor(c, false);
+            runOnUiThread(() -> { if (!finished && panelShown && panelIsEpg && idx == cur) fillEpg(c, l); });
+        }, "kx-epg-full").start();
+    }
+
+    private boolean archiveOk(Ch c, Prog p) {
+        long now = System.currentTimeMillis() / 1000;
+        return c.a > 0 && p.stop <= now + 60 && p.start > now - c.a * 86400L - 3600;
+    }
+
+    private void fillEpg(Ch c, List<Prog> l) {
+        epgRows.clear();
+        List<String> t = new ArrayList<>(); List<Integer> k = new ArrayList<>();
+        if (l.isEmpty()) { t.add("Geen programmagids beschikbaar voor deze zender."); k.add(3); epgRows.add(null); adapter.set(t, k); return; }
+        long now = System.currentTimeMillis() / 1000;
+        SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT), nl = new SimpleDateFormat("EEEE d MMMM", new Locale("nl", "NL"));
+        String last = ""; int nowPos = -1;
+        for (Prog p : l) {
+            String day = df.format(new Date(p.start * 1000));
+            if (!day.equals(last)) {
+                last = day;
+                String today = df.format(new Date(now * 1000)), yest = df.format(new Date((now - 86400) * 1000)), tom = df.format(new Date((now + 86400) * 1000));
+                t.add(day.equals(today) ? "Vandaag" : day.equals(yest) ? "Gisteren" : day.equals(tom) ? "Morgen" : nl.format(new Date(p.start * 1000)));
+                k.add(1); epgRows.add(null);
+            }
+            boolean isNow = p.start <= now && p.stop > now, past = p.stop <= now, ok = archiveOk(c, p);
+            if (isNow) nowPos = t.size();
+            t.add(hhmm(p.start) + "   " + p.title + (isNow ? "   ● nu" : past && ok ? "   ⏪" : ""));
+            k.add(isNow ? 2 : (past && ok) ? 0 : 3);
+            epgRows.add(p);
+        }
+        adapter.set(t, k);
+        if (nowPos >= 0) panelList.setSelection(Math.max(0, nowPos - 2));
+    }
+
+    private void onPanelClick(int pos) {
+        lastInput = SystemClock.uptimeMillis();
+        if (!panelIsEpg) { closePanel(); if (pos != cur || catchup) switchTo(pos); return; }
+        if (pos < 0 || pos >= epgRows.size() || epgRows.get(pos) == null || chans.isEmpty()) return;
+        Prog p = epgRows.get(pos); Ch c = chans.get(cur);
+        long now = System.currentTimeMillis() / 1000;
+        if (p.start <= now && p.stop > now) { closePanel(); if (catchup) goLive(); else osd("Je kijkt al live"); }
+        else if (p.stop <= now && archiveOk(c, p)) { closePanel(); playCatchup(c, p); }
+        else osd(p.start > now ? "Nog niet uitgezonden" : "Terugkijken niet beschikbaar");
+    }
+
+    private final Runnable digitGo = () -> {
+        int n = -1;
+        try { n = Integer.parseInt(digitBuf) - 1; } catch (Exception ignored) { }
+        digitBuf = ""; osdV.setVisibility(View.GONE);
+        if (n >= 0 && n < chans.size()) switchTo(n); else osd("Geen zender");
+    };
+
+    private void digit(int d) {
+        digitBuf += d;
+        if (digitBuf.length() > 4) digitBuf = digitBuf.substring(digitBuf.length() - 4);
+        osdV.setText(digitBuf); osdV.setVisibility(View.VISIBLE);
+        h.removeCallbacks(osdOff); h.removeCallbacks(digitGo); h.postDelayed(digitGo, 1400);
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) {
-            if (k == KeyEvent.KEYCODE_BACK || (!barShown && isOurKey(k))) return true;   // bij ons al afgehandeld
+            if (k == KeyEvent.KEYCODE_BACK) return true;
+            if (panelShown) return super.dispatchKeyEvent(e);
+            if (!barShown && isOurKey(k)) return true;   // bij ons al afgehandeld
             return super.dispatchKeyEvent(e);
         }
         lastInput = SystemClock.uptimeMillis();
+        if (panelShown) {                                 // zenderlijst / gids open: lijst krijgt de toetsen
+            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE || k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_INFO) { closePanel(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && zapMode()) { digit(k - KeyEvent.KEYCODE_0); return true; }
+        if (k >= KeyEvent.KEYCODE_NUMPAD_0 && k <= KeyEvent.KEYCODE_NUMPAD_9 && zapMode()) { digit(k - KeyEvent.KEYCODE_NUMPAD_0); return true; }
         switch (k) {
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
                 if (barShown && tv) hideBar(); else done(false);
                 return true;
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+            case KeyEvent.KEYCODE_PAGE_UP:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                if (zapMode()) { zap(1); return true; }
+                break;
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                if (zapMode()) { zap(-1); return true; }
+                break;
+            case KeyEvent.KEYCODE_GUIDE:
+                if (epgAvail()) { openEpg(); return true; }
+                break;
+            case KeyEvent.KEYCODE_TV:
+            case KeyEvent.KEYCODE_LIST:
+                if (zapMode()) { openChannelList(); return true; }
+                break;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
             case KeyEvent.KEYCODE_SPACE:
             case KeyEvent.KEYCODE_HEADSETHOOK:
@@ -446,8 +947,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         if (!barShown) {
             int rep = e.getRepeatCount(), step = rep > 12 ? 60 : rep > 4 ? 30 : 10;
             switch (k) {
-                case KeyEvent.KEYCODE_DPAD_LEFT: if (live) showBar(); else seekBy(-step); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: if (live) showBar(); else seekBy(step); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT: seekBy(-step); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: seekBy(step); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
@@ -455,8 +956,11 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
                     return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
                 case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (zapMode()) { zap(k == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1); return true; }   // live: ▲ volgende, ▼ vorige zender
+                    showBar(); return true;
                 case KeyEvent.KEYCODE_MENU:
                 case KeyEvent.KEYCODE_INFO:
+                    if (epgAvail()) { openEpg(); return true; }
                     showBar(); return true;
             }
         }
@@ -470,7 +974,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     @SuppressWarnings("deprecation")
-    public void onBackPressed() { done(false); }
+    public void onBackPressed() { if (panelShown) closePanel(); else done(false); }
 
     private void pickTrack(String type) {
         lastInput = SystemClock.uptimeMillis();
@@ -526,6 +1030,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
 
         // bovenbalk: titel
         top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(24), dp(18), dp(24), dp(28));
         top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ 0xCC000000, 0x00000000 }));
         titleV = new TextView(this);
@@ -535,6 +1040,11 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         titleV.setTypeface(Typeface.DEFAULT_BOLD);
         titleV.setSingleLine(true);
         top.addView(titleV);
+        epgV = new TextView(this);
+        epgV.setTextColor(0xCCFFFFFF);
+        epgV.setTextSize(tv ? 16 : 13);
+        epgV.setSingleLine(true);
+        top.addView(epgV);
         root.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
         // onderbalk: tijd + tijdlijn + knoppen
@@ -573,21 +1083,61 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         btns.setGravity(Gravity.CENTER_VERTICAL);
         btns.setPadding(0, dp(8), 0, 0);
         playB = btn(btns, "❚❚", v -> togglePause());
+        prevB = btn(btns, "⏮", v -> zap(-1));
+        nextB = btn(btns, "⏭", v -> zap(1));
         backB = btn(btns, "↺ 10", v -> seekBy(-10));
         fwdB = btn(btns, "10 ↻", v -> seekBy(10));
-        if (live) { backB.setVisibility(View.GONE); fwdB.setVisibility(View.GONE); }
+        liveB = btn(btns, "⏭ Live", v -> goLive());
         View gap = new View(this);
         btns.addView(gap, new LinearLayout.LayoutParams(0, 1, 1));
+        listB = btn(btns, "☰ Zenders", v -> openChannelList());
+        epgB = btn(btns, "📅 Gids", v -> openEpg());
         subB = btn(btns, "Ondertitels", v -> pickTrack("sub"));
         audB = btn(btns, "Audio", v -> pickTrack("audio"));
         closeB = btn(btns, "✕ Sluiten", v -> done(false));
-        bar.addView(btns);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFillViewport(true);
+        hs.addView(btns, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.addView(hs);
         root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
+        // intro overslaan (series): zweeft rechtsonder, ook zichtbaar zonder bediening
+        introB = btn(new LinearLayout(this), "Intro overslaan ⏭", v -> introPress());
+        ((ViewGroup) introB.getParent()).removeView(introB);
+        introB.setBackground(round(0xCC000000, 22));
+        introB.setVisibility(View.GONE);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        ilp.setMargins(0, 0, dp(28), dp(tv ? 150 : 128));
+        root.addView(introB, ilp);
+
+        // zijpaneel: zenderlijst / programmagids
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(0xEE101010);
+        panelTitle = new TextView(this);
+        panelTitle.setTextColor(Color.WHITE);
+        panelTitle.setTextSize(tv ? 20 : 17);
+        panelTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        panelTitle.setSingleLine(true);
+        panelTitle.setPadding(dp(16), dp(16), dp(16), dp(8));
+        panel.addView(panelTitle);
+        panelList = new ListView(this);
+        adapter = new RowAdapter();
+        panelList.setAdapter(adapter);
+        panelList.setDivider(null);
+        panelList.setSelector(round(0x55F5A524, 8));
+        panelList.setFocusable(true);
+        panelList.setOnItemClickListener((a, v, position, id) -> onPanelClick(position));
+        panel.addView(panelList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        panel.setVisibility(View.GONE);
+        int pw = Math.min(getResources().getDisplayMetrics().widthPixels * 6 / 10, dp(tv ? 520 : 400));
+        root.addView(panel, new FrameLayout.LayoutParams(pw, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
 
         // aanraken: tik = bediening, dubbeltik links/rechts = spoelen, midden = pauze
         GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (barShown) hideBar(); else showBar(); return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (panelShown) { closePanel(); return true; } if (barShown) hideBar(); else showBar(); return true; }
             @Override public boolean onDoubleTap(MotionEvent e) {
                 float x = e.getX(), w = root.getWidth();
                 if (x < w / 3f) seekBy(-10); else if (x > w * 2f / 3f) seekBy(10); else togglePause();
@@ -597,6 +1147,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         surface.setOnTouchListener((v, e) -> g.onTouchEvent(e));
 
         setContentView(root);
+        applyMode();
         hideBar();
         osd("Laden…");
     }
@@ -634,7 +1185,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         barShown = true;
         top.setVisibility(View.VISIBLE);
         bar.setVisibility(View.VISIBLE);
-        if (tv && !bar.hasFocus()) playB.requestFocus();
+        if (tv && !bar.hasFocus()) { if (introB.getVisibility() == View.VISIBLE) introB.requestFocus(); else playB.requestFocus(); }
     }
 
     private void hideBar() {

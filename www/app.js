@@ -2416,8 +2416,30 @@ const liveInWeb = it => !!it && (it.kind === 'live' || it.kind === 'catchup');
 const extReady = () => ENV.cap ? !!extPlugin() : !!(ENV.electron && window.kdNative && window.kdNative.openPlayer);
 function playAuto(url, title, it, eps, cur, zap, fromStart) {
   noteWatched(it);
-  if ((ENV.cap || ENV.electron) && it && it.kind === 'live' && state.settings.liveEngine === 'ext' && extReady()) { openExternal(url, title, it ? { it, eps, cur: cur || url, zap } : null, fromStart); return; }
+  if ((ENV.cap || ENV.electron) && it && (it.kind === 'live' || it.kind === 'catchup') && state.settings.liveEngine === 'ext' && extReady()) { openExternal(url, title, it ? { it, eps, cur: cur || url, zap } : null, fromStart); return; }
   if (state.settings.ext.always && !liveInWeb(it)) openExternal(url, title, it ? { it, eps, cur: cur || url, zap } : null, fromStart); else play(url, title, it, eps, cur, zap, fromStart);
+}
+
+/** Extra gegevens voor de ingebouwde mpv: intro-knop (series), zenderlijst + gids (live), buffer en terugkijk-formaat. */
+function embedExtras(ctx, live, first) {
+  const ex = { tsMB: tsMB(), catchupExt: state.settings.catchupExt || 'm3u8' }, it = ctx && ctx.it;
+  if (!it || !first) return ex;
+  if (it.kind === 'series' && !live) { ex.introSecs = introSecs(); ex.introEnd = LS.get(introKey(it), 0) || 0; }
+  if (it.kind === 'live') {
+    let z = ctx.zap && ctx.zap.length > 1 ? ctx.zap : [it], idx = Math.max(0, z.indexOf(it));
+    if (z.length > 1500) { const st = Math.max(0, Math.min(idx - 750, z.length - 1500)); z = z.slice(st, st + 1500); idx -= st; }
+    const prov = [], pi = new Map();
+    const ch = z.map(c => {
+      let p = -1;
+      if (c.subRef && c.xid != null && c.subRef.server) {
+        if (!pi.has(c.subRef.id)) { pi.set(c.subRef.id, prov.length); prov.push({ base: String(c.subRef.server).trim().replace(/\/+$/, ''), user: c.subRef.user, pass: c.subRef.pass }); }
+        p = pi.get(c.subRef.id);
+      }
+      return { t: c.title, u: c.url, x: p >= 0 ? c.xid : -1, p, a: c.arch ? (c.archDays || 30) : 0 };
+    });
+    ex.zapData = { prov, ch }; ex.zapIndex = idx; ex.zapList = z;
+  }
+  return ex;
 }
 
 /** Wachtrij voor een externe speler: gekozen aflevering + alle volgende (zodat de speler zelf doorgaat). */
@@ -2451,7 +2473,7 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
   if (ctx && ctx.it) { noteStart(ctx.it, ctx.eps, list[0].url); refreshHist(); }
   // ondertitel (NL, anders EN) voor de eerste titel, via OpenSubtitles; mag het starten niet te lang ophouden
   let subUrl = '', subLang = '', subText = '', subLater = null;
-  const wantSub = !!(ctx && ctx.it && !list.live && osKeyVal() && !dutchOnlyItem(ctx.it) && (m === 'android' || m === 'windows'));
+  const wantSub = !!(ctx && ctx.it && !list.live && ctx.it.kind !== 'live' && ctx.it.kind !== 'catchup' && osKeyVal() && !dutchOnlyItem(ctx.it) && (m === 'android' || m === 'windows'));
   const subSe = wantSub ? epInfo(ctx.eps, list[0].url) : null;
   const subJob = () => osGet(ctx.it, subSe, 'srt', list[0].url).then(async r => {
     if (!r) return null;
@@ -2486,7 +2508,9 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
       for (let i = 0; i < list.length;) {
         const live = list.live || (ctx && ctx.it && ctx.it.kind === 'live');
         const start = live || (fromStart && i === 0) ? 0 : getPos(list[i].url);
-        const r = await plug.open({ url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '' });
+        const ex = pkg === MPV_EMBED ? embedExtras(ctx, !!live, i === 0) : {};
+        const { zapList: _zl, ...exSend } = ex;
+        const r = await plug.open({ ...exSend, url: dlExt(list[i].url), title: list[i].title, package: pkg, live: !!live, urls: list.slice(i).map(x => dlExt(x.url)), titles: list.slice(i).map(x => x.title), position: Math.round(start * 1000), subUrl: i === 0 ? subUrl : '', subText: i === 0 ? subText : '', subLang: i === 0 ? subLang : '' });
         if (pkg === MPV_EMBED && r.error) {
           // ingebouwde mpv start niet (motor) → losse mpv-app als die er is; stream gaat niet open → webspeler proberen
           if (r.engine) LS.set('mpvEmbedFail', LS.get('mpvEmbedFail', 0) + 1);
@@ -2498,6 +2522,10 @@ async function openExternal(url, title = '', ctx = null, fromStart = false) {
           return;
         }
         if (pkg === MPV_EMBED && LS.get('mpvEmbedFail', 0)) LS.set('mpvEmbedFail', 0);
+        if (pkg === MPV_EMBED) {
+          if (r.introEnd > 0 && ctx && ctx.it && ctx.it.kind === 'series') LS.set(introKey(ctx.it), r.introEnd);   // intro-einde voor deze serie onthouden
+          if (r.zapIndex >= 0 && ex.zapList && ex.zapList[r.zapIndex] && ex.zapList[r.zapIndex] !== (ctx && ctx.it)) noteWatched(ex.zapList[r.zapIndex]);   // laatst bekeken zender
+        }
         // onthoud waar je gestopt bent (bij een afspeellijst in de speler zelf weten we niet welk item het was)
         if (!live && (!r.playlist || list.length === 1) && r.position > 0) { if (r.completed) markDone(list[i].url, r.duration > 0 ? r.duration / 1000 : 0); else savePos(list[i].url, r.position / 1000, r.duration > 0 ? r.duration / 1000 : 0); }
         if (list.length < 2 || r.playlist || list.live) break;                 // speler regelt het zelf / geen serie
