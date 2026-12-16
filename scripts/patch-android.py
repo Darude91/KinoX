@@ -49,6 +49,9 @@ if 'usesCleartextTraffic' not in s: app_attrs.append('android:usesCleartextTraff
 if 'android:banner' not in s: app_attrs.append('android:banner="@drawable/banner"')
 if app_attrs:
     s = s.replace('<application', '<application ' + ' '.join(app_attrs), 1)
+# Opnieuw openen vanaf het startscherm = echt opnieuw beginnen: alles boven de hoofdactiviteit (speler) wordt gewist
+if 'clearTaskOnLaunch' not in s:
+    s = re.sub(r'(<activity\b[^>]*android:name="[^"]*\.MainActivity")', r'\1 android:clearTaskOnLaunch="true"', s, count=1)
 manifest.write_text(s, encoding='utf8')
 
 # Google Cast: afhankelijkheden + OptionsProvider in het manifest
@@ -113,6 +116,7 @@ if 'xmlns:tools' not in s:
 if 'MpvActivity' not in s:
     act = ('        <activity android:name="' + app_id + '.MpvActivity" android:exported="false" '
            'android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:screenOrientation="sensorLandscape" '
+           'android:noHistory="true" android:excludeFromRecents="true" '
            'android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />\n')
     s = s.replace('</application>', act + '    </application>', 1)
 manifest.write_text(s, encoding='utf8')

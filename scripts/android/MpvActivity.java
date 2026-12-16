@@ -80,6 +80,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         private static Class<?> cls;
         private static Object inst;
         static String error = "";
+        /** true zolang er een levende libmpv-instantie is; na teardown() worden alle aanroepen genegeerd (voorkomt native crashes). */
+        static volatile boolean up;
 
         /** Draait deze build op de libmpv van mpv for Android (telefoon) in plaats van die van MPVNova (tv)? */
         static boolean isMpvAndroid() { return cls != null && cls.getName().startsWith("is.xyz."); }
@@ -132,15 +134,18 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             throw new NoSuchMethodException("MPVLib." + name + "/" + args.length);
         }
 
-        static void opt(String k, String v) { try { call("setOptionString", k, v); } catch (Throwable ignored) { } }
-        static void prop(String k, String v) { try { call("setPropertyString", k, v); } catch (Throwable ignored) { } }
+        static void opt(String k, String v) { if (!up) return; try { call("setOptionString", k, v); } catch (Throwable ignored) { } }
+        static void prop(String k, String v) { if (!up) return; try { call("setPropertyString", k, v); } catch (Throwable ignored) { } }
         static String get(String k) {
+            if (!up) return null;
             try { Object o = call("getPropertyString", k); return o == null ? null : String.valueOf(o); } catch (Throwable t) { return null; }
         }
-        static void cmd(String... c) { try { call("command", (Object) c); } catch (Throwable ignored) { } }
+        static void cmd(String... c) { if (!up) return; try { call("command", (Object) c); } catch (Throwable ignored) { } }
     }
 
     // ------------------------------------------------------------------ toestand
+    /** De huidige speler-activiteit: libmpv is een singleton, dus een nieuwe start eerst de oude helemaal af. */
+    private static MpvActivity active;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String url, title, subUrl, subLang;
     private long startMs;
@@ -189,6 +194,12 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Android maakt deze activiteit opnieuw aan met de oude intent (na proces-kill of herstel van de taak): dat zou
+        // zomaar de laatst bekeken aflevering starten. Een speler-sessie wordt nooit hersteld; de app opent altijd opnieuw.
+        if (savedInstanceState != null) { finished = true; setResult(RESULT_CANCELED); finish(); return; }
+        MpvActivity prev = active;
+        if (prev != null && prev != this) prev.teardown();   // vorige speler (bv. vorige aflevering) eerst volledig vrijgeven
+        active = this;
         Intent in = getIntent();
         url = in.getStringExtra("url");
         title = in.getStringExtra("title");
@@ -275,6 +286,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         Context c = getApplicationContext();
         try { Mpv.call("create", c); } catch (NoSuchMethodException e) { Mpv.call("create", c, "warn"); }
         created = true;
+        Mpv.up = true;
         // Zelfde voorbereiding als mpv for Android / MPVNova: config-map met cacert.pem + fonts.conf (libass/fontconfig), caches in cacheDir
         File cfg = prepareRuntime();
         Mpv.opt("config", "yes");
@@ -519,6 +531,9 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         if (!chans.isEmpty()) r.putExtra("zapIndex", cur);
         r.putExtra("end_by", completed ? "playback_completion" : "user");
         setResult(RESULT_OK, r);
+        // libmpv NU vrijgeven, niet pas in onDestroy: de app start meteen de volgende aflevering en onDestroy van deze
+        // activiteit komt vaak ná onCreate van de volgende. Twee libmpv's tegelijk (singleton) = native crash.
+        teardown();
         finish();
     }
 
@@ -530,6 +545,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         r.putExtra("error", msg);
         r.putExtra("engineError", engine);
         setResult(RESULT_CANCELED, r);
+        teardown();
         finish();
     }
 
@@ -539,8 +555,15 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         if (created && !finished) Mpv.prop("pause", "yes");
     }
 
+    /** Verlaat de gebruiker de speler (home, ander programma, scherm uit), dan stopt de sessie: niet blijven hangen in de taak. */
     @Override
-    protected void onDestroy() {
+    protected void onStop() {
+        super.onStop();
+        if (!finished && !isFinishing() && !isChangingConfigurations()) done(false);
+    }
+
+    /** Geeft libmpv vrij (één keer, alleen op de hoofdthread). */
+    private void teardown() {
         h.removeCallbacksAndMessages(null);
         if (surface != null) surface.getHolder().removeCallback(this);
         detach();
@@ -549,8 +572,15 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             try { Mpv.cmd("stop"); } catch (Throwable ignored) { }
             // een lopende sub-add-opdracht eerst laten eindigen: libmpv vernietigen terwijl een andere thread hem gebruikt crasht native
             Thread st = subThread; if (st != null && st.isAlive()) { try { st.join(2000); } catch (InterruptedException ignored) { } }
+            Mpv.up = false;
             try { Mpv.call("destroy"); } catch (Throwable ignored) { }
         }
+        if (active == this) active = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        teardown();
         super.onDestroy();
     }
 

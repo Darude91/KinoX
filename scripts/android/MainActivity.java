@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ExternalPlayerPlugin.class);
         registerPlugin(CastPlugin.class);
-        super.onCreate(savedInstanceState);
+        // Altijd een schone start: geen herstel van een vorige sessie (Capacitor zou anders een oude plugin-aanroep/speler-resultaat terugspelen)
+        super.onCreate(null);
     }
 }
