@@ -40,6 +40,7 @@
     </div>
   </div>
   <button class="iconbtn dlbtn" id="btnDl" title="Downloads (offline kijken)">⬇</button>
+  <button class="iconbtn recbtn" id="btnRec" title="Opnames (gepland en bewaard)" aria-label="Opnames" hidden>⏺</button>
   <button class="iconbtn" id="btnSettings" title="Instellingen &amp; abonnementen">⚙</button>
 </header>
 
@@ -146,6 +147,17 @@
   </div>
 </div>
 
+<!-- Opnames -->
+<div class="modal" id="recView" hidden>
+  <div class="modal-card settings">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>⏺ Opnames</h2>
+    <p class="hint" id="recInfo"></p>
+    <div id="recList"></div>
+    <p class="hint">Plan een opname in de programmagids (📅 bij een zender) of druk ⏺ tijdens live tv. Opnames starten iets eerder en stoppen iets later dan het programma (⚙ → Opnames). Ze staan op dit apparaat en spelen ook zonder internet.</p>
+  </div>
+</div>
+
 <!-- Programmagids / terugkijken -->
 <div class="modal" id="epgView" hidden>
   <div class="modal-card settings epg">
@@ -181,6 +193,13 @@
 
     <label class="toggle"><span style="flex:1">Terugkijken: formaat<small>Probeer "ts" als terugkijken met m3u8 niet start</small></span>
       <select id="setCatchup" class="sel" style="width:auto;margin:0"><option value="m3u8">m3u8 (HLS)</option><option value="ts">ts</option></select></label>
+
+    <div id="setRecRow" hidden>
+    <label class="toggle"><span style="flex:1">Opnames: eerder beginnen<small>Minuten vóór het begin van het programma (uitzendingen lopen vaak niet precies op tijd)</small></span>
+      <select id="setRecPre" class="sel" style="width:auto;margin:0"><option value="0">Op tijd</option><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option></select></label>
+    <label class="toggle"><span style="flex:1">Opnames: later stoppen<small>Minuten na het einde van het programma</small></span>
+      <select id="setRecPost" class="sel" style="width:auto;margin:0"><option value="0">Op tijd</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></label>
+    </div>
 
     <div id="liveEngRow">
     <label class="toggle"><span style="flex:1">Live-speler<small>Standaard speelt live tv af in mpv ("Altijd externe speler"). Kies "Automatisch" voor de webspeler (met programmagids; Android ook hls.js).</small></span>

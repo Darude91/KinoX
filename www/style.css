@@ -705,3 +705,8 @@ body.tv .rd-name{font-size:calc(20*var(--u))}body.tv .rd-sub{font-size:calc(15*v
 
 .p-intro{position:absolute;right:4vw;bottom:14vh;z-index:6;font-size:16px;padding:12px 18px;box-shadow:0 4px 18px #0008}
 #pRec.rec-on{color:#ff4d4d;font-weight:700;width:auto;padding:0 12px}
+
+/* Opnames */
+.recbtn.rec-on{color:#ff4d4d;animation:recpulse 1.6s ease-in-out infinite}
+@keyframes recpulse{50%{opacity:.45}}
+body.tv #recView .btn:focus{outline:calc(3*var(--u)) solid var(--acc)}

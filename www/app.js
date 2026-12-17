@@ -107,6 +107,8 @@ state.settings.grid = Object.assign({ sort: 'pop', decade: '', rating: 0 }, stat
 if (!('omdbKey' in state.settings)) state.settings.omdbKey = '';
 if (!('osKey' in state.settings)) state.settings.osKey = '';
 if (!('catchupExt' in state.settings)) state.settings.catchupExt = 'm3u8';
+if (!('recPre' in state.settings)) state.settings.recPre = 1;     // opnames: minuten eerder beginnen
+if (!('recPost' in state.settings)) state.settings.recPost = 5;   // opnames: minuten later stoppen
 if (!state.settings.liveEngine) state.settings.liveEngine = 'auto';          // live-speler: auto | native | hls | ext
 if (!('liveAutoExt' in state.settings)) state.settings.liveAutoExt = true;   // lukt de webspeler niet → automatisch mpv/MPVNova
 const OS_DEFAULT_KEY = 'EYlvVF78m17dj1WcoRSVKCU0p4FxIMHa'; // standaard-sleutel; eigen sleutel in ⚙ gaat voor
@@ -2137,7 +2139,89 @@ async function recToggle() {
 $('#pRec').onclick = recToggle;
 if (recOK()) {
   window.kdNative.onRecEnd && window.kdNative.onRecEnd(d => { if (rec && rec.id === d.id) { clearInterval(rec.timer); rec = null; recUI(); toast('Opname gestopt (de stream viel weg) — bestand is bewaard', 4500); } });
-  $('#setRecFolder').hidden = false; $('#setRecFolder').onclick = () => window.kdNative.recFolder();
+}
+
+// ---------- Opnames: plannen vanuit de gids + lijst met opnames (Android en Windows) ----------
+const recPlug = () => ENV.android && window.Capacitor && (recPlug._p || (recPlug._p = (window.Capacitor.Plugins || {}).KdRecorder || (window.Capacitor.registerPlugin && window.Capacitor.registerPlugin('KdRecorder'))));
+const recKind = () => (ENV.electron && window.kdNative && window.kdNative.recAdd) ? 'win' : (recPlug() ? 'android' : '');
+const recCan = () => !!recKind();
+const recMin = k => { const v = +state.settings[k]; return Math.max(0, Math.min(30, Number.isFinite(v) ? v : (k === 'recPre' ? 1 : 5))); };
+let recItems = [], recSig = '', recPoll = null;
+async function recLoad() {
+  const k = recKind(); if (!k) return recItems = [];
+  try { const r = k === 'android' ? await recPlug().list() : await window.kdNative.recList(); recItems = (r && r.items) || (Array.isArray(r) ? r : []); } catch {}
+  const n = recItems.filter(o => o.status === 'recording').length, b = $('#btnRec');
+  if (b) { b.classList.toggle('rec-on', n > 0); b.title = n ? `Opnames (${n} bezig)` : 'Opnames (gepland en bewaard)'; }
+  return recItems;
+}
+const recFind = (url, ps) => recItems.find(o => o.url === url && +o.ps === +ps && (o.status === 'planned' || o.status === 'recording'));
+/** Een programma opnemen (begint het al, dan meteen; anders wordt het gepland). */
+async function recPlan(it, p) {
+  const k = recKind(), o = { url: it.url, title: `${it.title} — ${p.title}`, start: Math.max(1, p.start - recMin('recPre') * 60), end: p.stop + recMin('recPost') * 60, ps: p.start, pe: p.stop };
+  const r = k === 'android' ? await recPlug().add(o) : await window.kdNative.recAdd(o);
+  if (r && r.ok === false) throw new Error(r.msg || 'mislukt');
+  if (k === 'android' && r && r.exact === false && !LS.get('recExactAsked', 0)) {   // Android 12/13: zonder deze toestemming kan een opname enkele minuten te laat starten
+    LS.set('recExactAsked', 1);
+    if (confirm('Geplande opnames werken het best als KinoX “Alarmen en herinneringen” mag gebruiken. Zonder die toestemming staat er een wekker-pictogram in de statusbalk zolang er een opname gepland is.\n\nNu instellen?')) recPlug().exactSettings().catch(() => {});
+  }
+  return r;
+}
+async function recCancel(id, del) { if (recKind() === 'android') await recPlug().remove({ id, deleteFile: !!del }); else await window.kdNative.recRemove({ id, deleteFile: !!del }); }
+async function recStopItem(id) { if (recKind() === 'android') await recPlug().stop({ id }); else await window.kdNative.recStopItem(id); }
+async function recPlay(o) {
+  if (recKind() === 'win') { const r = await window.kdNative.recPlay(o.file); if (r) toast('Openen mislukt: ' + r, 4000); return; }
+  const plug = extPlugin(); if (!plug) return toast('Speler niet beschikbaar in deze versie', 3000);
+  $('#recView').hidden = true;
+  const r = await plug.open({ url: o.file, title: o.title, package: MPV_EMBED, live: false, position: 0, urls: [o.file], titles: [o.title] }).catch(e => ({ error: (e && e.message) || 'mislukt' }));
+  if (r && r.error) toast('Afspelen mislukt: ' + r.error, 5000);
+}
+function recStatusText(o) {
+  const span = (a, b) => `${dayLabel(dayKey(a))} ${hhmm(a)}–${hhmm(b)}`;
+  switch (o.status) {
+    case 'planned': return '⏺ Gepland · ' + (o.ps ? span(o.ps, o.pe) : 'start ' + hhmm(o.start));
+    case 'recording': return '● Bezig' + (o.size ? ' · ' + fmtB(o.size) : '') + (o.end ? ' · tot ' + hhmm(o.end) : ' · tot je stopt');
+    case 'done': return (o.gone ? '⚠ Bestand niet meer gevonden' : '✔ Klaar · ' + (fmtB(o.size) || '0 MB')) + (o.msg ? ' · ' + o.msg : '');
+    case 'missed': return 'Gemist' + (o.msg ? ' · ' + o.msg : '');
+    default: return 'Mislukt' + (o.msg ? ': ' + o.msg : '');
+  }
+}
+function renderRecView() {
+  const box = $('#recList'), rank = o => o.status === 'recording' ? 0 : o.status === 'planned' ? 1 : 2;
+  const items = recItems.slice().sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.start || 0) - (a.start || 0) : (a.start || 0) - (b.start || 0)));
+  $('#recInfo').textContent = items.length ? `${items.length} opname${items.length === 1 ? '' : 's'}` : 'Nog geen opnames. Open de programmagids 📅 van een zender en kies ⏺ Opnemen bij een programma, of kies ⏺ tijdens het kijken.';
+  const sig = items.map(o => o.id + o.status).join(',');
+  if (sig === recSig && box.children.length === items.length) {      // alleen de tekst bijwerken (de focus op tv niet kwijtraken)
+    items.forEach((o, i) => { const st = box.children[i] && box.children[i].querySelector('.dl-st'); if (st) st.textContent = recStatusText(o); });
+    return;
+  }
+  recSig = sig;
+  box.innerHTML = items.map(o => `<div class="dl-row" data-id="${esc(o.id)}"><span class="dl-ph">${o.status === 'recording' ? '🔴' : o.status === 'planned' ? '⏰' : '🎞'}</span>
+    <div class="dl-main"><div class="dl-t">${esc(o.title)}</div><div class="dl-st">${esc(recStatusText(o))}</div></div>
+    <div class="dl-acts">${o.status === 'done' && !o.gone ? `<button class="btn primary" data-rplay="${esc(o.id)}">▶</button>` : ''}${o.status === 'recording' ? `<button class="btn" data-rstop="${esc(o.id)}">⏹</button>` : ''}<button class="btn" data-rrm="${esc(o.id)}">🗑</button></div></div>`).join('');
+}
+function openRecView() {
+  rememberFocus('recView'); recSig = ''; renderRecView(); $('#recView').hidden = false;
+  recLoad().then(renderRecView);
+  clearInterval(recPoll);
+  recPoll = setInterval(async () => { if ($('#recView').hidden) { clearInterval(recPoll); recPoll = null; return; } await recLoad(); renderRecView(); }, 3000);
+}
+$('#btnRec').onclick = openRecView;
+$('#recList').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const id = t.dataset.rplay || t.dataset.rstop || t.dataset.rrm, o = recItems.find(x => x.id === id); if (!o) return;
+  try {
+    if (t.dataset.rplay) { await recPlay(o); return; }
+    if (t.dataset.rstop) { await recStopItem(id); toast('Opname gestopt en bewaard', 2500); }
+    else if (confirm('Verwijderen?\n' + o.title + (o.status === 'done' ? '\n(het opnamebestand wordt ook gewist)' : ''))) await recCancel(id, o.status === 'done');
+  } catch (err) { toast('Mislukt: ' + ((err && err.message) || err), 4000); }
+  await recLoad(); renderRecView();
+});
+function recInit() {
+  if (!recCan()) return;
+  $('#btnRec').hidden = false;
+  if (recKind() === 'win') { $('#setRecFolder').hidden = false; $('#setRecFolder').onclick = () => window.kdNative.recFolder(); }
+  $('#setRecRow').hidden = false;
+  recLoad();
 }
 
 /** Ondertitels: Nederlands als die er is, anders Engels (niet bij titels die al Nederlands gesproken zijn). */
@@ -2266,29 +2350,32 @@ async function openEpg(it) {
     (it.arch ? ` · terugkijken ${it.archDays ? 'tot ' + it.archDays + ' dag' + (it.archDays === 1 ? '' : 'en') + ' geleden' : 'beschikbaar'}` : ' · deze zender biedt geen terugkijken');
   const days = [...new Set(list.map(p => dayKey(p.start)))];
   st.day = days.includes(dayKey(now)) ? dayKey(now) : days[days.length - 1];
-  st.days = days; renderEpg();
+  st.days = days; if (recCan()) await recLoad(); if (epgState !== st) return; renderEpg();
 }
 function archiveOK(it, p) {
   const now = Date.now() / 1000;
   return !!it.arch && p.stop <= now + 60 && (!it.archDays || p.start > now - it.archDays * 86400 - 3600);
 }
-function renderEpg() {
+function renderEpg(keep) {
   const st = epgState; if (!st) return;
   const { it, list } = st, now = Date.now() / 1000;
   $('#epgDays').innerHTML = st.days.map(k => `<button class="btn${k === st.day ? ' primary' : ''}" data-day="${k}">${dayLabel(k)}</button>`).join('');
   const rows = list.map((p, i) => ({ p, i })).filter(x => dayKey(x.p.start) === st.day);
   $('#epgList').innerHTML = rows.map(({ p, i }) => {
     const live = p.start <= now && p.stop > now, past = p.stop <= now, ok = archiveOK(it, p);
-    const act = live ? `<button class="btn primary" data-live="1">● Live</button>${ok || it.arch ? `<button class="btn" data-cu="${i}">⏮ Vanaf begin</button>` : ''}`
-      : past ? (ok ? `<button class="btn primary" data-cu="${i}">⏪ Terugkijken</button>` : '<span class="epg-na">niet beschikbaar</span>') : '<span class="epg-na">straks</span>';
+    const rc = recCan() && it.xid != null && !past ? recFind(it.url, p.start) : null;
+    const recBtn = recCan() && it.xid != null && !past ? `<button class="btn${rc ? ' primary' : ''}" data-rec="${i}">${rc ? (rc.status === 'recording' ? '⏺ Bezig ✔' : '⏺ Gepland ✔') : '⏺ Opnemen'}</button>` : '';
+    const act = live ? `<button class="btn primary" data-live="1">● Live</button>${ok || it.arch ? `<button class="btn" data-cu="${i}">⏮ Vanaf begin</button>` : ''}${recBtn}`
+      : past ? (ok ? `<button class="btn primary" data-cu="${i}">⏪ Terugkijken</button>` : '<span class="epg-na">niet beschikbaar</span>') : (recBtn || '<span class="epg-na">straks</span>');
     return `<div class="epg-row${live ? ' now' : ''}${past && !ok ? ' gone' : ''}"><span class="epg-t">${hhmm(p.start)}</span>
       <div class="epg-m"><div class="epg-n">${esc(p.title)}</div>${p.desc ? `<div class="epg-d">${esc(p.desc.slice(0, 220))}</div>` : ''}</div><div class="epg-a">${act}</div></div>`;
   }).join('') || '<p class="hint">Niets voor deze dag.</p>';
-  const nowRow = $('#epgList .now'); if (nowRow) nowRow.scrollIntoView({ block: 'center' });
+  const nowRow = $('#epgList .now'); if (nowRow && !keep) nowRow.scrollIntoView({ block: 'center' });
 }
 $('#epgView').addEventListener('click', e => {
   const st = epgState; if (!st) return;
   const d = e.target.closest('[data-day]'); if (d) { st.day = d.dataset.day; renderEpg(); return; }
+  const rb = e.target.closest('[data-rec]'); if (rb) { epgRecToggle(+rb.dataset.rec); return; }
   if (e.target.closest('[data-live]')) { $('#epgView').hidden = true; if (!$('#player').hidden) stopPlayback(false); playAuto(st.it.url, st.it.title, st.it); return; }
   const c = e.target.closest('[data-cu]'); if (!c) return;
   const p = st.list[+c.dataset.cu]; if (!p) return;
@@ -2296,6 +2383,16 @@ $('#epgView').addEventListener('click', e => {
   $('#epgView').hidden = true;
   playAuto(catchupUrl(st.it, p), it.title, it);
 });
+async function epgRecToggle(i) {
+  const st = epgState; if (!st) return; const p = st.list[i]; if (!p) return;
+  try {
+    const have = recFind(st.it.url, p.start);
+    if (have) { if (have.status === 'recording') { await recStopItem(have.id); toast('Opname gestopt en bewaard', 2500); } else { await recCancel(have.id); toast('Opname geannuleerd', 2200); } }
+    else { await recPlan(st.it, p); toast(p.start <= Date.now() / 1000 ? '⏺ Opname gestart: ' + p.title : `⏺ Opname gepland: ${p.title} (${dayLabel(dayKey(p.start))} ${hhmm(p.start)})`, 3500); }
+  } catch (e) { toast('Opnemen mislukt: ' + ((e && e.message) || e), 5000); }
+  await recLoad();
+  if (epgState === st) { renderEpg(true); const nb = $('#epgList [data-rec="' + i + '"]'); if (nb) nb.focus({ preventScroll: true }); }
+}
 $('#pEpg').onclick = () => { if (playCtx && playCtx.it && playCtx.it.xid != null) openEpg(playCtx.it); };
 
 // ---------- Casten naar Chromecast / Google TV (Android-app) ----------
@@ -2414,7 +2511,7 @@ function epExtras(ctx, url) {
 }
 /** Extra gegevens voor de ingebouwde mpv: intro-knop (series), zenderlijst + gids (live), buffer en terugkijk-formaat. */
 function embedExtras(ctx, live, first) {
-  const ex = { tsMB: tsMB(), catchupExt: state.settings.catchupExt || 'm3u8' }, it = ctx && ctx.it;
+  const ex = { tsMB: tsMB(), catchupExt: state.settings.catchupExt || 'm3u8', recPre: recMin('recPre'), recPost: recMin('recPost') }, it = ctx && ctx.it;
   if (!it) return ex;
   if (it.kind === 'series' && !live) { ex.introSecs = introSecs(); ex.introEnd = LS.get(introKey(it), 0) || 0; }   // bij élke aflevering (was: alleen de eerste van de wachtrij)
   if (!first) return ex;
@@ -2756,7 +2853,7 @@ $('#pUpGo').onclick = () => playNextNow();
 function renderSettings() {
   $('#setTheme').innerHTML = Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? 'selected' : ''}>${v[0]}</option>`).join('');
   $('#setShrink').checked = state.settings.shrink !== false; $('#setTV').value = state.settings.tvMode; $('#setTVScale').value = String(state.settings.tvScale);
-  $('#setOmdb').value = state.settings.omdbKey || ''; $('#setOsKey').value = state.settings.osKey || ''; $('#setSubdlKey').value = state.settings.subdlKey || ''; $('#setSubsourceKey').value = state.settings.subsourceKey || ''; $('#setCatchup').value = state.settings.catchupExt || 'm3u8';
+  $('#setOmdb').value = state.settings.omdbKey || ''; $('#setOsKey').value = state.settings.osKey || ''; $('#setSubdlKey').value = state.settings.subdlKey || ''; $('#setSubsourceKey').value = state.settings.subsourceKey || ''; $('#setCatchup').value = state.settings.catchupExt || 'm3u8'; $('#setRecPre').value = String(recMin('recPre')); $('#setRecPost').value = String(recMin('recPost'));
   $('#setLiveEng').value = state.settings.liveEngine || 'auto'; $('#setLiveAutoExt').checked = state.settings.liveAutoExt !== false;
   $('#liveEngRow').hidden = !(ENV.android || ENV.electron);
   for (const o of $('#setLiveEng').options) o.hidden = o.disabled = ENV.electron && (o.value === 'hls' || o.value === 'native');   // Windows kent alleen Automatisch (webspeler) of mpv
@@ -2793,6 +2890,8 @@ function renderSettings() {
 $('#settings').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'setCatchup') { state.settings.catchupExt = t.value; saveSettings(); }
+  if (t.id === 'setRecPre') { state.settings.recPre = +t.value; saveSettings(); }
+  if (t.id === 'setRecPost') { state.settings.recPost = +t.value; saveSettings(); }
   if (t.id === 'setIosApp') { state.settings.ext.iosApp = t.value; saveSettings(); }
   if (t.id === 'setLiveEng') { state.settings.liveEngine = t.value; LS.set('liveEng', null); saveSettings(); toast('Live-speler: ' + t.options[t.selectedIndex].text, 2500); }
   if (t.id === 'setLiveAutoExt') { state.settings.liveAutoExt = t.checked; saveSettings(); }
@@ -2890,13 +2989,13 @@ document.addEventListener('keydown', e => {
   if (!$('#player').hidden) { if (!$('#pList').hidden) return closeZapList(); return stopPlayback(); }
   if (!$('#catPop').hidden) { $('#catPop').hidden = true; $('#btnCats').focus({ preventScroll: true }); return; }
   if (!$('#langPop').hidden) { $('#langPop').hidden = true; $('#btnLang').focus({ preventScroll: true }); return; }
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView', 'recView']) if (!$('#' + id).hidden) { closeLayer($('#' + id)); return; }
 });
 // Android terugknop (Capacitor)
 document.addEventListener('backbutton', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 if (ENV.cap && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
   window.Capacitor.Plugins.App.addListener('backButton', () => {
-    const open = !$('#ytPlayer').hidden || !$('#ytView').hidden || !$('#radioView').hidden || !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView'].some(id => !$('#' + id).hidden);
+    const open = !$('#ytPlayer').hidden || !$('#ytView').hidden || !$('#radioView').hidden || !$('#player').hidden || !$('#langPop').hidden || !$('#catPop').hidden || ['castPick', 'epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView', 'recView'].some(id => !$('#' + id).hidden);
     if (open) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); else window.Capacitor.Plugins.App.exitApp();
   });
 }
@@ -2969,7 +3068,7 @@ function activeLayer() {
   if (!$('#player').hidden) return $('#pList').hidden ? $('#player') : $('#pList');
   if (!$('#catPop').hidden) return $('#catPop');
   if (!$('#langPop').hidden) return $('#langPop');
-  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView']) if (!$('#' + id).hidden) return $('#' + id);
+  for (const id of ['castPick', 'epgView', 'detail', 'settings', 'ytView', 'radioView', 'gridView', 'dlView', 'recView']) if (!$('#' + id).hidden) return $('#' + id);
   return document.body;
 }
 /** Ruimtelijke navigatie met pijltjes/D-pad: ga naar het dichtstbijzijnde element in die richting. */
@@ -3004,7 +3103,7 @@ document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;
   const tv = isTV();
   if (!$('#player').hidden && $('#epgView').hidden) { if (playerKey(e, tv)) e.stopPropagation(); if ($('#pList').hidden || !tv) return; }
-  const layerOpen = ['epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView', 'catPop', 'langPop'].some(id => !$('#' + id).hidden);
+  const layerOpen = ['epgView', 'detail', 'settings', 'radioView', 'gridView', 'dlView', 'recView', 'catPop', 'langPop'].some(id => !$('#' + id).hidden);
   if (!tv && !layerOpen) return;
   const t = e.target;
   // D-pad OK op vinkjes
@@ -3020,7 +3119,7 @@ document.addEventListener('keydown', e => {
 }, true);
 // Open laag (instellingen, detail, raster, menu's): achtergrond vergrendelen en focus naar binnen halen,
 // ook als TV-modus niet herkend is — anders scrolt de pagina eronder en kun je niets kiezen.
-const LAYERS = { epgView: '.epg-a .btn, [data-day]', dlView: '.dl-acts .btn, .btn', settings: 'select, input, .btn', detail: '.d-actions .btn.primary, .ep', radioView: '.rd-play, .iconbtn', gridView: '.card', catPop: '.cat', langPop: 'input, button' };
+const LAYERS = { epgView: '.epg-a .btn, [data-day]', dlView: '.dl-acts .btn, .btn', recView: '.dl-acts .btn, .btn', settings: 'select, input, .btn', detail: '.d-actions .btn.primary, .ep', radioView: '.rd-play, .iconbtn', gridView: '.card', catPop: '.cat', langPop: 'input, button' };
 function syncLayers() {
   const open = Object.keys(LAYERS).filter(id => !$('#' + id).hidden);
   document.body.classList.toggle('lock', open.length > 0);
@@ -3061,6 +3160,7 @@ window.KD = { openDetail, setupSubs, noteWatched, state, parseM3U, classify, ENV
 applyTV();
 refreshHist();
 dlInit();
+recInit();
 castInit();
 // mpv als standaardspeler: tv/telefoon herkennen (Android) of de meegeleverde/gevonden mpv kiezen (Windows)
 if (ENV.cap) refreshDevInfo().then(d => {

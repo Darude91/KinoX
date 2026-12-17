@@ -161,6 +161,8 @@ public class ExternalPlayerPlugin extends Plugin {
             i.putExtra("catchup", d.optBoolean("catchup", false));   // terugkijken gestart vanuit het menu van de app
             i.putExtra("urlAlt", d.optString("urlAlt", ""));
             i.putExtra("tsMB", d.optInt("tsMB", 0));                 // live: grootte terugkijk-buffer
+            i.putExtra("recPre", d.optInt("recPre", 1));             // live: marge (minuten) vóór/na een geplande opname
+            i.putExtra("recPost", d.optInt("recPost", 5));
             i.putExtra("catchupExt", d.optString("catchupExt", "m3u8"));
             JSONObject z = d.optJSONObject("zapData");               // live: zenderlijst + gids-gegevens (via bestand: kan groot zijn)
             if (z != null) {

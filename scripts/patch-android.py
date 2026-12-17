@@ -121,6 +121,32 @@ if 'MpvActivity' not in s:
     s = s.replace('</application>', act + '    </application>', 1)
 manifest.write_text(s, encoding='utf8')
 
+# Opnemen van live tv (ook op de achtergrond): rechten, voorgrond-service, wekker-ontvanger en herstart-ontvanger
+s = manifest.read_text(encoding='utf8')
+def add_perm(s, name, extra=''):
+    if f'android:name="{name}"' in s:
+        return s
+    tag = f'    <uses-permission android:name="{name}"{extra} />\n'
+    return re.sub(r'(\n\s*)<application', '\n' + tag.rstrip('\n') + r'\1<application', s, count=1)
+for perm in ('android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.POST_NOTIFICATIONS',
+             'android.permission.WAKE_LOCK', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.USE_EXACT_ALARM'):
+    s = add_perm(s, perm)
+s = add_perm(s, 'android.permission.SCHEDULE_EXACT_ALARM', ' android:maxSdkVersion="32"')
+if 'RecordService' not in s:
+    rec = ('        <service android:name="' + app_id + '.RecordService" android:exported="false" android:foregroundServiceType="dataSync" />\n'
+           '        <receiver android:name="' + app_id + '.RecordReceiver" android:exported="false" />\n'
+           '        <receiver android:name="' + app_id + '.RecordBootReceiver" android:exported="true">\n'
+           '            <intent-filter>\n'
+           '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+           '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n'
+           '                <action android:name="android.intent.action.TIME_SET" />\n'
+           '                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n'
+           '                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />\n'
+           '            </intent-filter>\n'
+           '        </receiver>\n')
+    s = s.replace('</application>', rec + '    </application>', 1)
+manifest.write_text(s, encoding='utf8')
+
 # Gedownloade bestanden (app-map op de opslag) delen met externe spelers via de FileProvider van Capacitor
 xml = res / 'xml'; xml.mkdir(parents=True, exist_ok=True)
 (xml / 'file_paths.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
@@ -181,6 +207,7 @@ if bgx.exists():
 src = pathlib.Path(__file__).parent / 'android'
 jdir = root / 'app/src/main/java' / pathlib.Path(*app_id.split('.'))
 jdir.mkdir(parents=True, exist_ok=True)
-for name in ('ExternalPlayerPlugin.java', 'MpvActivity.java', 'CastPlugin.java', 'CastOptionsProvider.java', 'MainActivity.java', 'SubServer.java'):
+for name in ('ExternalPlayerPlugin.java', 'MpvActivity.java', 'CastPlugin.java', 'CastOptionsProvider.java', 'MainActivity.java', 'SubServer.java',
+             'RecordManager.java', 'RecordService.java', 'RecordReceiver.java', 'RecordBootReceiver.java', 'RecordPlugin.java'):
     (jdir / name).write_text((src / name).read_text(encoding='utf8').replace('__PKG__', app_id), encoding='utf8')
 print('Android TV-patch + externe-speler-plugin + ingebouwde mpv toegepast')

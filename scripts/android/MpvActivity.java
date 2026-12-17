@@ -182,6 +182,13 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private final List<Prog> epgRows = new ArrayList<>();
     private boolean panelIsEpg;
 
+    // opnemen van live tv (de opname loopt in RecordService en gaat door als je zapt of de speler sluit)
+    private Button recB;
+    private String recId = "";
+    private long recT0, recWait;
+    private volatile String curProg = "";
+    private int recPre = 1, recPost = 5;                  // marge (minuten) vóór/na een geplande opname
+
     // afleveringen (series): vorige/volgende, lijst, outro-knop, afspeelsnelheid
     private final List<String> epLabels = new ArrayList<>();
     private int epIndex = -1, navTo = -1;
@@ -238,6 +245,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         } catch (Throwable ignored) { epLabels.clear(); }
         if (epLabels.size() < 2 || epIndex < 0 || epIndex >= epLabels.size()) { epLabels.clear(); epIndex = -1; }
         tsMB = in.getIntExtra("tsMB", 0);
+        recPre = Math.max(0, in.getIntExtra("recPre", 1)); recPost = Math.max(0, in.getIntExtra("recPost", 5));
         catchupExt = "ts";   // terugkijken: .ts als eerste keus (werkt bij providers waar .m3u8 niet start); .m3u8 is het vangnet
         curUrl = url; curTitle = title;
         String zf = in.getStringExtra("zapFile");
@@ -284,7 +292,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         StringBuilder x = new StringBuilder("<fontconfig>\n");
         x.append("<dir>/system/fonts/</dir>\n<dir>/product/fonts/</dir>\n");
         if (bundled) x.append("<dir>").append(fonts.getPath()).append("</dir>\n");
-        x.append("<cachedir>").append(getCacheDir().getPath()).append("</cachedir>\n");
+        File fcc = new File(getFilesDir(), "fccache"); fcc.mkdirs();   // niet in cacheDir: Android (vooral tv) wist die map, dan bouwt fontconfig bij elke "eerste sessie" het fontcache opnieuw op
+        x.append("<cachedir>").append(fcc.getPath()).append("</cachedir>\n");
         x.append("<alias><family>serif</family>\n<prefer><family>Noto Serif</family></prefer>\n</alias>\n");
         x.append("<alias><family>sans-serif</family>\n<prefer>\n<family>Roboto</family>\n<family>Noto Sans</family>\n</prefer>\n</alias>\n");
         x.append("<alias><family>monospace</family>\n<prefer><family>Droid Sans Mono</family></prefer>\n</alias>\n");
@@ -319,8 +328,9 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         File cfg = prepareRuntime();
         Mpv.opt("config", "yes");
         Mpv.opt("config-dir", cfg.getPath());
-        Mpv.opt("gpu-shader-cache-dir", getCacheDir().getPath());
-        Mpv.opt("icc-cache-dir", getCacheDir().getPath());
+        File gpuc = new File(getFilesDir(), "gpucache"); gpuc.mkdirs();       // blijvend (niet in cacheDir): gecompileerde shaders blijven bewaard
+        Mpv.opt("gpu-shader-cache-dir", gpuc.getPath());
+        Mpv.opt("icc-cache-dir", gpuc.getPath());
         Mpv.opt("tls-ca-file", new File(cfg, "cacert.pem").getPath());
         Mpv.opt("audio-set-media-role", "yes");
         if (Mpv.isMpvAndroid()) Mpv.opt("profile", "fast");     // mpv for Android start altijd met de telefoon-defaults
@@ -475,6 +485,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
                 if (b > 3) behindSeen = true;
                 else if (behindSeen && b < 2 && !paused) { behindSeen = false; flushBackBuffer(); }
                 timeV.setText(b > 3 ? "⏪ −" + fmt(b) : "● LIVE");
+                updateRecButton();
                 liveB.setVisibility(b > 3 ? View.VISIBLE : View.GONE);
             } else if (dur > 0) {
                 if (seek.getMax() != (int) dur) seek.setMax((int) dur);
@@ -902,7 +913,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         catchup = false; live = true;
         applyMode();
         titleV.setText(c.t);
-        epgV.setText("");
+        epgV.setText(""); curProg = "";
         osd((cur + 1) + " · " + c.t);
         startStream(c.u, c.t);
         refreshEpgLine();
@@ -981,6 +992,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             long now = System.currentTimeMillis() / 1000;
             Prog nu = null, nx = null;
             for (Prog p : l) { if (p.start <= now && p.stop > now) nu = p; else if (p.start > now && nx == null) nx = p; }
+            curProg = nu != null ? nu.title : "";
             final String line = (nu != null ? "Nu: " + nu.title + " (" + hhmm(nu.start) + "–" + hhmm(nu.stop) + ")" : "") + (nx != null ? (nu != null ? "  ·  " : "") + "Straks: " + nx.title + " (" + hhmm(nx.start) + ")" : "");
             runOnUiThread(() -> { if (!finished && idx == cur && live) epgV.setText(line); });
         }, "kx-epg").start();
@@ -1033,6 +1045,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         epgB.setVisibility(epgAvail() ? View.VISIBLE : View.GONE);
         liveB.setVisibility(catchup && !chans.isEmpty() ? View.VISIBLE : View.GONE);
         if (!live) liveB.setText("● Naar live"); else liveB.setText("⏭ Live");
+        if (recB != null) recB.setVisibility(live ? View.VISIBLE : View.GONE);
         if (live || catchup) { introB.setVisibility(View.GONE); outroB.setVisibility(View.GONE); }
         epPrevB.setVisibility(hasPrevEp() ? View.VISIBLE : View.GONE);
         epNextB.setVisibility(hasNextEp() ? View.VISIBLE : View.GONE);
@@ -1127,12 +1140,77 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             }
             boolean isNow = p.start <= now && p.stop > now, past = p.stop <= now, ok = archiveOk(c, p);
             if (isNow) nowPos = t.size();
-            t.add(hhmm(p.start) + "   " + p.title + (isNow ? "   ● nu" : past && ok ? "   ⏪" : ""));
-            k.add(isNow ? 2 : (past && ok) ? 0 : 3);
+            t.add(rowText(c, p, now));
+            k.add(isNow ? 2 : (past && ok) ? 0 : p.start > now ? 0 : 3);
             epgRows.add(p);
         }
         adapter.set(t, k);
         if (nowPos >= 0) panelList.setSelection(Math.max(0, nowPos - 2));
+    }
+
+    /** Tekst van één gidsregel; toekomstige programma's tonen of ze al gepland zijn om op te nemen. */
+    private String rowText(Ch c, Prog p, long now) {
+        boolean isNow = p.start <= now && p.stop > now, past = p.stop <= now, ok = archiveOk(c, p);
+        String mark = isNow ? "   ● nu" : past && ok ? "   ⏪" : "";
+        if (p.start > now) mark = RecordManager.find(this, c.u, p.start) != null ? "   ⏺ gepland ✔" : "   ⏺";
+        return hhmm(p.start) + "   " + p.title + mark;
+    }
+
+    /** Tik op een programma dat nog moet beginnen: opname plannen (nog eens tikken = annuleren). */
+    private void toggleSchedule(Ch c, Prog p, int pos) {
+        JSONObject have = RecordManager.find(this, c.u, p.start);
+        if (have != null) {
+            RecordService.stop(have.optString("id"));
+            RecordManager.remove(this, have.optString("id"), false);
+            osd("Opname geannuleerd");
+        } else {
+            askNotifications();
+            RecordManager.add(this, c.t + " — " + p.title, c.u, p.start - recPre * 60L, p.stop + recPost * 60L, p.start, p.stop);
+            osd("⏺ Opname gepland: " + p.title + " (" + hhmm(p.start) + ")" + (RecordManager.canExact(this) ? "" : "\n(Staat er een wekker-icoon in de statusbalk? Zet in de Android-instellingen \"Alarmen en herinneringen\" aan voor KinoX)"));
+        }
+        if (pos >= 0 && pos < adapter.text.size()) { adapter.text.set(pos, rowText(c, p, System.currentTimeMillis() / 1000)); adapter.notifyDataSetChanged(); }
+    }
+
+    private void askNotifications() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{ "android.permission.POST_NOTIFICATIONS" }, 4711);
+        } catch (Throwable ignored) { }
+    }
+
+    /** ⏺ in de bediening: de zender nu opnemen (loopt door in de achtergrond) of de lopende opname stoppen. */
+    private void toggleRecord() {
+        if (!live) return;
+        if (!recId.isEmpty()) {
+            if (recActive()) { RecordService.stop(recId); recId = ""; osd("⏹ Opname bewaard — te vinden bij ⏺ Opnames in KinoX"); updateRecButton(); return; }
+            recId = "";
+        }
+        String ttl = curTitle != null && !curTitle.isEmpty() ? curTitle : title;
+        String prog = curProg;
+        if (prog != null && !prog.isEmpty() && ttl != null && !ttl.contains(prog)) ttl = ttl + " — " + prog;
+        askNotifications();
+        JSONObject o = RecordManager.startNow(this, ttl, curUrl, 0);
+        recId = o.optString("id"); recT0 = SystemClock.uptimeMillis(); recWait = recT0 + 6000;
+        osd("⏺ Opname gestart — loopt door als je zapt of de speler sluit. Stoppen: ⏹");
+        updateRecButton();
+    }
+
+    private boolean recActive() {
+        if (recId.isEmpty()) return false;
+        JSONObject o = RecordManager.get(this, recId);
+        String st = o == null ? "" : o.optString("status");
+        return "planned".equals(st) || "recording".equals(st);
+    }
+
+    private void updateRecButton() {
+        if (recB == null) return;
+        if (!recId.isEmpty()) {
+            if (recActive()) { recB.setText("⏹ " + fmt((SystemClock.uptimeMillis() - recT0) / 1000.0)); return; }
+            JSONObject o = RecordManager.get(this, recId);
+            if (o != null && "error".equals(o.optString("status"))) osd("Opnemen mislukt: " + o.optString("msg"));
+            recId = "";
+        }
+        recB.setText("⏺ Opnemen");
     }
 
     private void onPanelClick(int pos) {
@@ -1144,7 +1222,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         long now = System.currentTimeMillis() / 1000;
         if (p.start <= now && p.stop > now) { closePanel(); if (catchup) goLive(); else osd("Je kijkt al live"); }
         else if (p.stop <= now && archiveOk(c, p)) { closePanel(); playCatchup(c, p); }
-        else osd(p.start > now ? "Nog niet uitgezonden" : "Terugkijken niet beschikbaar");
+        else if (p.start > now) toggleSchedule(c, p, pos);
+        else osd("Terugkijken niet beschikbaar");
     }
 
     private final Runnable digitGo = () -> {
@@ -1215,6 +1294,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
             case KeyEvent.KEYCODE_MEDIA_REWIND: seekBy(-30); return true;
             case KeyEvent.KEYCODE_MEDIA_STOP: done(false); return true;
             case KeyEvent.KEYCODE_CAPTIONS: pickTrack("sub"); return true;
+            case KeyEvent.KEYCODE_MEDIA_RECORD: if (live) { toggleRecord(); return true; } break;
         }
         if (!barShown) {
             int rep = e.getRepeatCount(), step = rep > 12 ? 60 : rep > 4 ? 30 : 10;
@@ -1367,6 +1447,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         fwdB = btn(btns, "10 ↻", v -> seekBy(10));
         epNextB = btn(btns, "Volgende afl. ⏭", v -> navigate(epIndex + 1));
         liveB = btn(btns, "⏭ Live", v -> goLive());
+        recB = btn(btns, "⏺ Opnemen", v -> toggleRecord());
         speedB = btn(btns, "⚡ 1×", v -> cycleSpeed());
         View gap = new View(this);
         btns.addView(gap, new LinearLayout.LayoutParams(0, 1, 1));

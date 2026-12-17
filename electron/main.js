@@ -1,6 +1,6 @@
 // Windows-app: laadt de web-app zonder browserbeperkingen (geen CORS, http-streams toegestaan)
 // en kan streams doorgeven aan een externe speler (VLC, mpv, MPC-HC, PotPlayer, …).
-const { app, BrowserWindow, shell, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog, screen, Tray, Menu, nativeImage, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -133,13 +133,40 @@ app.on('before-quit', () => { killRun(embedRun); });
 
 const rec = require('./record');
 const recDir = () => path.join(app.getPath('videos'), 'KinoX opnames');
-ipcMain.handle('kd:recStart', async (e, o) => {
-  try { return await rec.start(recDir(), o, (id, file, got) => { try { e.sender.send('kd:recend', { id, file, got }); } catch {} }); }
-  catch (err) { return { ok: false, msg: (err && err.message) || 'mislukt' }; }
-});
+const sendAll = (ch, d) => { for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send(ch, d); } catch {} } };
+ipcMain.handle('kd:recStart', (_e, o) => { try { return rec.manual(o); } catch (err) { return { ok: false, msg: (err && err.message) || 'mislukt' }; } });   // opnemen vanuit de speler
 ipcMain.handle('kd:recStop', (_e, id) => rec.stop(id));
+ipcMain.handle('kd:recAdd', (_e, o) => { try { return rec.add(o); } catch (err) { return { ok: false, msg: (err && err.message) || 'mislukt' }; } });   // plannen vanuit de gids
+ipcMain.handle('kd:recList', () => rec.list());
+ipcMain.handle('kd:recRemove', (_e, o) => rec.remove(o && o.id, !!(o && o.deleteFile)));
+ipcMain.handle('kd:recPlay', async (_e, f) => { try { if (!f || !fs.existsSync(f)) return 'Bestand niet gevonden'; return (await shell.openPath(f)) || ''; } catch (err) { return (err && err.message) || 'mislukt'; } });
 ipcMain.handle('kd:recFolder', () => { try { fs.mkdirSync(recDir(), { recursive: true }); } catch {} return shell.openPath(recDir()); });
 app.on('before-quit', () => { try { rec.stopAll(); } catch {} });
+
+// Geplande opnames moeten doorgaan als je het venster sluit: KinoX blijft dan in het systeemvak (naast de klok) draaien,
+// en houdt Windows wakker zolang er een opname loopt. Zodra er niets meer bezig of gepland is, sluit KinoX zelf af.
+let tray = null, quitting = false, sleepBlock = null, trayHinted = false;
+app.on('before-quit', () => { quitting = true; });
+const recPending = () => { const n = rec.counts(); return n.busy + n.planned > 0; };
+function showApp() { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else { createWindow(); setTimeout(recChanged, 800); } }
+function recChanged() {
+  const n = rec.counts();
+  try {
+    if (n.busy > 0 && sleepBlock === null) sleepBlock = powerSaveBlocker.start('prevent-app-suspension');
+    else if (n.busy === 0 && sleepBlock !== null) { powerSaveBlocker.stop(sleepBlock); sleepBlock = null; }
+  } catch {}
+  if (!BrowserWindow.getAllWindows().length && app.isReady() && !quitting) {          // venster is dicht: alleen de opnames houden KinoX nog open
+    if (!recPending()) { if (tray) { tray.destroy(); tray = null; } app.quit(); return; }
+    if (!tray) {
+      try { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'www', 'icons', 'icon-192.png')).resize({ width: 16, height: 16 })); tray.on('click', showApp); } catch { tray = null; }
+      if (tray && !trayHinted) { trayHinted = true; try { tray.displayBalloon({ title: 'KinoX blijft draaien', content: 'Er zijn opnames bezig of gepland. Rechtsklik op dit pictogram om KinoX af te sluiten.' }); } catch {} }
+    }
+    if (tray) {
+      tray.setToolTip(`KinoX — ${n.busy} opname${n.busy === 1 ? '' : 's'} bezig, ${n.planned} gepland`);
+      tray.setContextMenu(Menu.buildFromTemplate([{ label: 'KinoX openen', click: showApp }, { label: `${n.busy} bezig · ${n.planned} gepland`, enabled: false }, { type: 'separator' }, { label: 'Afsluiten (opnames stoppen)', click: () => app.quit() }]));
+    }
+  } else if (tray) { tray.destroy(); tray = null; }
+}
 const subPathOf = token => path.join(os.tmpdir(), 'kinox', 'sub-' + String(token).replace(/[^\w-]/g, '') + '.srt');
 ipcMain.handle('kd:subReady', (_e, o) => {
   try {
@@ -432,6 +459,8 @@ ipcMain.handle('kd:castState', () => cast.state());
 
 app.whenReady().then(() => {
   cleanTemp(); createWindow();
+  rec.init({ storeFile: path.join(app.getPath('userData'), 'recordings.json'), dir: recDir(), onChange: recChanged, onEnd: (it, got) => sendAll('kd:recend', { id: it.id, file: it.file, got }) });
+  try { powerMonitor.on('resume', () => rec.rescheduleAll()); } catch {}
   cast.onState(st => { for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('kd:caststate', st); } catch {} } });
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (recPending()) recChanged(); else app.quit(); });

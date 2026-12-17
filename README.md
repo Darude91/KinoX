@@ -10,6 +10,17 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.9 — haperend beeld bij de eerste sessie
+De font- en shadercaches van de ingebouwde mpv stonden in de cachemap van Android, die (vooral op tv) vaak wordt leeggemaakt. Daardoor moest bij de eerste afspeelsessie opnieuw het fontcache (voor ondertitels) en de videoshaders worden opgebouwd, wat haperen geeft. Ze staan nu in de blijvende app-map.
+
+## v2.10.8 — opnames plannen en opnemen in de speler
+- **Opnames plannen vanuit de programmagids** (📅 bij een zender): bij elk programma dat nog moet beginnen staat **⏺ Opnemen**; nog eens tikken = annuleren. Bij het programma dat nu loopt neemt ⏺ meteen op tot het einde. Een opname start standaard 1 min eerder en stopt 5 min later (⚙ → Opnames, instelbaar).
+- **⏺-knop in de ingebouwde speler (live tv, Android):** neemt de zender op (knop wordt ⏹ met de duur). Ook de toets *Record* op de afstandsbediening. In het gidspaneel van de speler plan je een toekomstig programma met een tik.
+- **Android:** opnames lopen in een voorgrondservice (melding met *Stoppen*) en gaan door als je zapt, de speler sluit of de app dicht is. Geplande opnames starten via een wekker en worden na een herstart van het toestel opnieuw ingepland. Bestanden: `Android/data/<app>/files/Movies/KinoX opnames/` (.ts).
+- **Windows:** geplande opnames starten zolang KinoX draait; sluit je het venster terwijl er iets bezig of gepland is, dan blijft KinoX in het systeemvak (naast de klok) en houdt de pc wakker tijdens een opname. Daarna sluit KinoX zelf af. Ook HLS-zenders (.m3u8, onversleuteld) kunnen nu opgenomen worden.
+- **Nieuw: ⏺ Opnames** (knop naast ⬇): gepland, bezig en klaar, met afspelen, stoppen en verwijderen.
+- Let op: heeft je abonnement maar 1 verbinding, dan kan opnemen terwijl je een andere zender kijkt mislukken.
+
 ## v2.10.7 — crash bij volgende aflevering + altijd vers opstarten
 - **Crash bij “volgende aflevering” opgelost:** de ingebouwde mpv (libmpv is een singleton) werd pas in `onDestroy` vrijgegeven, terwijl de app al de volgende aflevering startte. Daardoor draaiden soms twee libmpv-instanties door elkaar en crashte de app native. De speler geeft libmpv nu direct vrij vóórdat het resultaat terugkomt, een nieuwe speler ruimt een eventuele oude eerst op, en na het vrijgeven worden aanroepen naar libmpv genegeerd.
 - **Geen herstelde sessies meer:** een afspeelsessie wordt nooit hersteld (Android startte `MpvActivity` na een proces-kill of taak-herstel opnieuw met de oude aflevering). De speler stopt en sluit zodra je de app verlaat (home, ander programma, scherm uit; positie wordt bewaard), staat niet meer in recente apps (`noHistory`), `MainActivity` start altijd schoon en opnieuw openen vanaf het startscherm wist de taak (`clearTaskOnLaunch`).
