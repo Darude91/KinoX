@@ -10,6 +10,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.13 — zoeken pas bij Enter
+De pagina werd tijdens het typen opnieuw opgebouwd, waardoor de cursor van het zoekveld op telefoon én tv naar het begin sprong (house → esuoh). Zoeken gebeurt nu bij Enter / de zoektoets van het toetsenbord (of als je het veld verlaat). Veld leegmaken herstelt de lijst meteen.
+
 ## v2.10.12 — zoekveld: letters omgekeerd (telefoon)
 Op sommige telefoons sprong de cursor na elke letter naar het begin (rick → kcir). Het zoekveld is nu een gewoon tekstveld met zoek-toetsenbord, wacht met zoeken tot het toetsenbord klaar is met samenstellen en zet de cursor terug als hij ineens naar het begin springt.
 

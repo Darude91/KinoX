@@ -2982,19 +2982,21 @@ $('#tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'radio') { rememberFocus('radioView'); if (window.kxRadio) window.kxRadio.open(); return; }
   state.tab = b.dataset.tab; window.scrollTo(0, 0); render();
 });
-// Zoekveld: op sommige telefoons (Android-WebView + toetsenbord) springt de cursor na elke letter naar het begin, waardoor
-// de tekst omgekeerd wordt (rick → kcir). We onthouden waar de cursor hoort te staan en zetten hem terug als hij ineens naar 0 springt.
-let qT, qExpect = 0, qAt = 0, qComposing = false;
+// Zoekveld. Zoeken gebeurt pas bij Enter / de zoektoets van het toetsenbord (of als je het veld verlaat), niet meer tijdens het typen:
+// het opnieuw opbouwen van de pagina onder een veld waarin je typt liet op Android (telefoon én tv) de cursor naar het begin springen,
+// waardoor de tekst omgekeerd werd (house → esuoh). Leegmaken van het veld herstelt de lijst wel meteen.
 const qEl = $('#q');
+let qExpect = 0, qAt = 0;
 const qFix = () => { if (document.activeElement === qEl && qExpect > 0 && qEl.value.length === qExpect && qEl.selectionStart === 0 && qEl.selectionEnd === 0 && Date.now() - qAt < 600) { try { qEl.setSelectionRange(qExpect, qExpect); } catch {} } };
-const qRun = () => { clearTimeout(qT); qT = setTimeout(() => { state.q = qEl.value.trim().toLowerCase(); render(); qFix(); }, qComposing ? 500 : 250); };
-qEl.addEventListener('compositionstart', () => { qComposing = true; });
-qEl.addEventListener('compositionend', () => { qComposing = false; qRun(); });
+const qSubmit = () => { const v = qEl.value.trim().toLowerCase(); if (v === state.q) return; state.q = v; render(); qFix(); };
 qEl.addEventListener('input', () => {
   qExpect = qEl.selectionStart === qEl.selectionEnd ? qEl.selectionStart : 0; qAt = Date.now();
-  setTimeout(qFix, 0); requestAnimationFrame(qFix); setTimeout(qFix, 60);
-  qRun();
+  setTimeout(qFix, 0); setTimeout(qFix, 60);
+  if (!qEl.value.trim()) qSubmit();
 });
+qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); qSubmit(); } });
+qEl.addEventListener('change', qSubmit);
+qEl.addEventListener('search', qSubmit);
 document.addEventListener('selectionchange', qFix);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' && e.key !== 'GoBack' && e.key !== 'BrowserBack') return;
