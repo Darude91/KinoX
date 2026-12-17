@@ -10,6 +10,12 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.11 — “NL |” in de titel
+Ook “NL | Titel” (met of zonder spaties, ook midden in de titel) telt als Nederlands: geen ondertitel downloaden.
+
+## v2.10.10 — geen ondertitel downloaden bij (NL)-titels
+Staat er (NL), [NL], |NL| of “NL:” bij de titel van een serie of film, dan downloadt KinoX geen ondertitel meer (ook niet vooraf zoeken). Zo komt er geen tweede ondertitel bovenop een ingebakken ondertitel.
+
 ## v2.10.9 — haperend beeld bij de eerste sessie
 De font- en shadercaches van de ingebouwde mpv stonden in de cachemap van Android, die (vooral op tv) vaak wordt leeggemaakt. Daardoor moest bij de eerste afspeelsessie opnieuw het fontcache (voor ondertitels) en de videoshaders worden opgebouwd, wat haperen geeft. Ze staan nu in de blijvende app-map.
 

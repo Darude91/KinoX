@@ -1878,7 +1878,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 
 // ---------- Ondertitels van OpenSubtitles (als de stream zelf geen heeft) ----------
 const OS_API = 'https://api.opensubtitles.com/api/v1';
-const dutchOnlyItem = it => !!(it && it.langs && it.langs.length && it.langs.every(l => /^nl/i.test(l)));
+/** Staat er (NL) / [NL] / NL: bij de titel (of is alles Nederlandstalig), dan is het Nederlands gesproken of al ondertiteld: nooit een ondertitel downloaden. */
+const NL_TAG = /[(\[{|]\s*(?:nl|nld|dutch|nederlands|nl[-_ ]?sub(?:s|bed)?)\s*[)\]}|]|^\s*(?:nl|nld)\s*[:|\-–]\s|\s[-–|]\s*(?:nl|nld)\s*$|\b(?:nl|nld)\s*\|\s*\S|\b(?:nl|nld)[ ._-]?(?:gesproken|dubbed|dub)\b/i;
+const dutchOnlyItem = it => !!(it && ((it.langs && it.langs.length && it.langs.every(l => /^nl/i.test(l))) || NL_TAG.test(String(it.title || ''))));
 async function osCall(path, body) {
   const key = osKeyVal(); if (!key) throw new Error('geen sleutel');
   const r = await withTimeout(fetch(px(OS_API + path), {
