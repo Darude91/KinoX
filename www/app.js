@@ -2982,7 +2982,20 @@ $('#tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'radio') { rememberFocus('radioView'); if (window.kxRadio) window.kxRadio.open(); return; }
   state.tab = b.dataset.tab; window.scrollTo(0, 0); render();
 });
-let qT; $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 200); });
+// Zoekveld: op sommige telefoons (Android-WebView + toetsenbord) springt de cursor na elke letter naar het begin, waardoor
+// de tekst omgekeerd wordt (rick → kcir). We onthouden waar de cursor hoort te staan en zetten hem terug als hij ineens naar 0 springt.
+let qT, qExpect = 0, qAt = 0, qComposing = false;
+const qEl = $('#q');
+const qFix = () => { if (document.activeElement === qEl && qExpect > 0 && qEl.value.length === qExpect && qEl.selectionStart === 0 && qEl.selectionEnd === 0 && Date.now() - qAt < 600) { try { qEl.setSelectionRange(qExpect, qExpect); } catch {} } };
+const qRun = () => { clearTimeout(qT); qT = setTimeout(() => { state.q = qEl.value.trim().toLowerCase(); render(); qFix(); }, qComposing ? 500 : 250); };
+qEl.addEventListener('compositionstart', () => { qComposing = true; });
+qEl.addEventListener('compositionend', () => { qComposing = false; qRun(); });
+qEl.addEventListener('input', () => {
+  qExpect = qEl.selectionStart === qEl.selectionEnd ? qEl.selectionStart : 0; qAt = Date.now();
+  setTimeout(qFix, 0); requestAnimationFrame(qFix); setTimeout(qFix, 60);
+  qRun();
+});
+document.addEventListener('selectionchange', qFix);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' && e.key !== 'GoBack' && e.key !== 'BrowserBack') return;
   if (!$('#ytPlayer').hidden) { window.kxYouTube.stop(); return; }

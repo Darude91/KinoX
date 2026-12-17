@@ -10,6 +10,9 @@ Alles blijft zichtbaar: er wordt niets gecontroleerd, verborgen of samengevoegd 
 - Waarom twee APK's: de libs heten in beide apps hetzelfde (`libmpv.so`, `libavcodec.so`, …) maar zijn niet uitwisselbaar.
 - Bron, build en herkomst: zie [`native/README.md`](native/README.md).
 
+## v2.10.12 — zoekveld: letters omgekeerd (telefoon)
+Op sommige telefoons sprong de cursor na elke letter naar het begin (rick → kcir). Het zoekveld is nu een gewoon tekstveld met zoek-toetsenbord, wacht met zoeken tot het toetsenbord klaar is met samenstellen en zet de cursor terug als hij ineens naar het begin springt.
+
 ## v2.10.11 — “NL |” in de titel
 Ook “NL | Titel” (met of zonder spaties, ook midden in de titel) telt als Nederlands: geen ondertitel downloaden.
 
