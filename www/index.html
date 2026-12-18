@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080f">
+<title>KinoX</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="splash"><img src="icons/icon-512.png" alt="KinoX"><div>KinoX</div></div>
+<header class="topbar">
+  <div class="brand"><img src="icons/icon-192.png" alt=""><span>KinoX</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="film" class="active">Films</button>
+    <button data-tab="series">Series</button>
+    <button data-tab="live" hidden>Live TV</button>
+    <button data-tab="favs">Favorieten</button>
+    <button data-tab="hist"><span class="lg">Laatst gekeken</span><span class="sm">Gekeken</span></button>
+    <button data-tab="yt">YouTube</button>
+    <button data-tab="radio">Radio</button>
+  </nav>
+  <div class="search"><input id="q" type="text" dir="ltr" inputmode="search" enterkeyhint="search" placeholder="Zoeken… (Enter)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="langwrap push">
+    <button class="langbtn" id="btnCats" title="Categorieën en genres">☰ <span class="lbl">Categorieën</span></button>
+    <div class="pop catpop" id="catPop" hidden>
+      <input id="catQ" type="search" placeholder="Zoek categorie of genre…" autocomplete="off">
+      <div id="catList"></div>
+    </div>
+  </div>
+  <div class="langwrap">
+    <button class="langbtn" id="btnLang" title="Filter op taal">🌐 <span id="langLabel">Alle talen</span></button>
+    <div class="pop" id="langPop" hidden>
+      <div class="pop-head"><strong>Taal</strong><button class="linkbtn" id="langClear">Alle talen</button></div>
+      <div id="langList"></div>
+      <p class="hint">Gratis films/series van Internet Archive worden opnieuw gezocht in de gekozen taal.</p>
+    </div>
+  </div>
+  <button class="iconbtn dlbtn" id="btnDl" title="Downloads (offline kijken)">⬇</button>
+  <button class="iconbtn recbtn" id="btnRec" title="Opnames (gepland en bewaard)" aria-label="Opnames" hidden>⏺</button>
+  <button class="iconbtn" id="btnSettings" title="Instellingen &amp; abonnementen">⚙</button>
+</header>
+
+<div class="status" id="status"></div>
+
+<main id="main">
+  <section class="hero" id="hero" hidden></section>
+  <div id="rows"></div>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<!-- YouTube (officiële Data API + officiële speler) -->
+<div class="overlay" id="ytView" hidden>
+  <div class="ov-head"><button class="iconbtn" data-close>←</button><h2>YouTube</h2></div>
+  <div class="yt-tools">
+    <input id="ytQ" type="search" placeholder="Zoeken op YouTube…" autocomplete="off" enterkeyhint="search">
+  </div>
+  <div class="yt-chips" id="ytChips"></div>
+  <div class="yt-msg" id="ytMsg" hidden></div>
+  <div class="yt-grid" id="ytGrid"></div>
+  <div class="gmore"><button class="btn" id="ytMore" type="button" hidden>Meer tonen</button></div>
+</div>
+<div class="overlay yt-player" id="ytPlayer" hidden>
+  <div class="ov-head"><button class="iconbtn" id="ytPClose" title="Sluiten">←</button><h2 id="ytPTitle"></h2><a class="btn yt-open" id="ytOpen" target="_blank" rel="noopener">Openen op YouTube</a></div>
+  <iframe id="ytFrame" title="YouTube-speler" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</div>
+
+<!-- Radio (alle Nederlandse zenders, via Radio Browser) -->
+<div class="overlay" id="radioView" hidden>
+  <div class="ov-head"><button class="iconbtn" data-close>←</button><h2>Radio</h2><span class="rd-count" id="rdCount"></span><button class="iconbtn rd-reload" id="rdReload" title="Zenderlijst vernieuwen" aria-label="Zenderlijst vernieuwen">↻</button></div>
+  <div class="rd-now" id="rdNow" hidden></div>
+  <div class="yt-tools"><input id="rdQ" type="search" placeholder="Zoek een zender of genre…" autocomplete="off" enterkeyhint="search"></div>
+  <div class="yt-chips" id="rdChips"></div>
+  <div class="yt-msg" id="rdMsg" hidden></div>
+  <div class="rd-grid" id="rdGrid"></div>
+  <div class="gmore"><button class="btn" id="rdMore" type="button" hidden>Meer tonen</button></div>
+</div>
+<div class="rd-bar" id="rdBar" hidden></div>
+
+<!-- Raster (alles van één rij / zoekresultaten) -->
+<div class="overlay" id="gridView" hidden>
+  <div class="ov-head"><button class="iconbtn" data-close>←</button><h2 id="gridTitle"></h2></div>
+  <div class="gtools" id="gridTools">
+    <input id="gText" type="search" placeholder="Zoek in categorie…" autocomplete="off">
+    <select id="gSort" title="Sorteren"></select>
+    <select id="gDecade" title="Jaartal"></select>
+    <select id="gRating" title="Minimale beoordeling">
+      <option value="0">Elke beoordeling</option><option value="5">★ 5+</option><option value="6">★ 6+</option>
+      <option value="7">★ 7+</option><option value="8">★ 8+</option><option value="9">★ 9+</option>
+    </select>
+    <select id="gGenre" title="Genre"></select>
+    <button class="btn" id="gReset" type="button">Filters wissen</button>
+    <span class="ginfo" id="gInfo"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="gridEnd"></div>
+  <div class="gmore"><button class="btn" id="gMore" type="button" hidden>Meer tonen</button></div>
+</div>
+
+<!-- Detail -->
+<div class="modal" id="detail" hidden>
+  <div class="modal-card detail">
+    <button class="iconbtn close" data-close>✕</button>
+    <div class="d-bg" id="dBg"></div>
+    <div class="d-body">
+      <img class="d-poster" id="dPoster" alt="">
+      <div class="d-info">
+        <h2 id="dTitle"></h2>
+        <div class="d-meta" id="dMeta"></div>
+        <p class="d-desc" id="dDesc"></p>
+        <div class="d-actions" id="dActions"></div>
+        <div class="d-actions"><button class="btn" id="dFav" type="button">☆ Mijn lijst</button></div>
+        <div class="episodes" id="dEpisodes"></div>
+        <div class="similar" id="dSimilar"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Speler -->
+<div class="player" id="player" tabindex="-1" hidden>
+  <video id="video" controls playsinline autoplay x-webkit-airplay="allow"></video>
+  <div class="p-top"><button class="iconbtn" id="pClose" aria-label="Sluiten">✕</button><button class="iconbtn" id="pCast" title="Casten naar tv" aria-label="Casten naar tv" data-cast-ui="1">📺</button><button class="iconbtn" id="pRec" title="Opnemen" aria-label="Opnemen" hidden>⏺</button><button class="iconbtn" id="pEpg" title="Programmagids / terugkijken" aria-label="Programmagids en terugkijken" hidden>📅</button><span class="p-sub" id="pSub" hidden><button class="iconbtn" id="pSubM" title="Ondertitel 0,5 s eerder" aria-label="Ondertitel eerder">−</button><span id="pSubD">0,0 s</span><span id="pSubX" title="Ondertitel hoort precies bij dit bestand"></span><button class="iconbtn" id="pSubP" title="Ondertitel 0,5 s later" aria-label="Ondertitel later">+</button><button class="iconbtn" id="pSubN" title="Andere ondertitel proberen" aria-label="Andere ondertitel">↻</button></span><span id="pTitle"></span>
+    <span class="zapbtns"><button class="iconbtn" id="pPrev" title="Vorige zender" aria-label="Vorige zender">▼</button><button class="iconbtn" id="pNext" title="Volgende zender" aria-label="Volgende zender">▲</button><button class="iconbtn" id="pChan" title="Zenderlijst" aria-label="Zenderlijst">☰</button></span></div>
+  <button class="btn primary p-intro" id="pIntro" hidden>Intro overslaan ⏭</button>
+  <div class="p-num" id="pNum" hidden></div>
+  <div class="p-state" id="pState" hidden>⏸</div>
+  <div class="p-bar" id="pBar" hidden><div class="track"><div class="fill" id="pFill"></div></div><span id="pTime"></span></div>
+  <div class="p-list" id="pList" hidden></div>
+  <div class="p-up" id="pUp" hidden><div class="u-h">Volgende aflevering</div><div class="u-t" id="pUpT"></div><div class="u-c" id="pUpC"></div><button class="btn primary" id="pUpGo">▶ Nu afspelen <small>(OK)</small></button></div>
+  <div class="p-busy" id="pBusy" hidden><span class="spin"></span><span id="pBusyT">Laden…</span></div>
+  <div class="p-msg" id="pMsg" hidden></div>
+</div>
+
+<!-- Downloads -->
+<div class="modal" id="dlView" hidden>
+  <div class="modal-card settings">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>Downloads</h2>
+    <p class="hint" id="dlInfo"></p>
+    <div id="dlList"></div>
+    <button class="btn" id="dlFolder" hidden>Map met downloads openen</button>
+    <p class="hint">Gedownloade films en afleveringen staan alleen op dit apparaat en spelen ook zonder internet. Livezenders en HLS-streams kunnen niet gedownload worden.</p>
+  </div>
+</div>
+
+<!-- Opnames -->
+<div class="modal" id="recView" hidden>
+  <div class="modal-card settings">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>⏺ Opnames</h2>
+    <p class="hint" id="recInfo"></p>
+    <div id="recList"></div>
+    <p class="hint">Plan een opname in de programmagids (📅 bij een zender) of druk ⏺ tijdens live tv. Opnames starten iets eerder en stoppen iets later dan het programma (⚙ → Opnames). Ze staan op dit apparaat en spelen ook zonder internet.</p>
+  </div>
+</div>
+
+<!-- Programmagids / terugkijken -->
+<div class="modal" id="epgView" hidden>
+  <div class="modal-card settings epg">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2 id="epgTitle"></h2>
+    <p class="hint" id="epgNow"></p>
+    <div class="epg-days" id="epgDays"></div>
+    <div id="epgList"></div>
+  </div>
+</div>
+
+<!-- Koppelen via telefoon -->
+<div class="modal" id="pairView" hidden>
+  <div class="modal-card" style="text-align:center;max-width:520px">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>Invullen via je telefoon</h2>
+    <p class="hint" id="pairSteps">Zorg dat je telefoon op hetzelfde wifi zit als dit apparaat, scan de code en plak je link of gegevens.</p>
+    <div id="pairQr" class="pair-qr"></div>
+    <p class="hint" id="pairUrl" style="word-break:break-all"></p>
+    <div class="pair-pin" id="pairPin"></div>
+    <p id="pairStatus" class="hint"></p>
+    <button class="btn" data-close>Sluiten</button>
+  </div>
+</div>
+
+<!-- Instellingen -->
+<div class="modal" id="settings" hidden>
+  <div class="modal-card settings">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>Instellingen</h2>
+
+    <h3>YouTube</h3>
+    <label class="toggle"><span style="flex:1">API-sleutel<small>Gratis bij Google Cloud: maak een project, zet “YouTube Data API v3” aan en maak een API-sleutel. Er zit al een standaardsleutel in de app; vul hier alleen iets in als je een eigen sleutel wilt gebruiken.</small></span></label>
+    <input id="setYtKey" type="password" placeholder="YouTube Data API-sleutel" autocomplete="off" spellcheck="false">
+    <label class="toggle"><span style="flex:1">Land voor “Populair”</span>
+      <select id="setYtRegion" class="sel" style="width:auto;margin:0"><option>NL</option><option>BE</option><option>DE</option><option>FR</option><option>GB</option><option>US</option><option>ES</option><option>IT</option></select></label>
+
+    <h3>Weergave</h3>
+    <label class="toggle"><span style="flex:1">Kleurthema<small>Accentkleur van knoppen, tabs en randen</small></span>
+      <select id="setTheme" class="sel" style="width:auto;margin:0"></select></label>
+    <label class="toggle"><span style="flex:1">TV-modus (grote kaarten, afstandsbediening)<small>Automatisch = aan op Android TV of zodra je de pijltjestoetsen gebruikt</small></span>
+      <select id="setTV" class="sel" style="width:auto;margin:0"><option value="auto">Automatisch</option><option value="on">Aan</option><option value="off">Uit</option></select></label>
+    <label class="toggle"><span style="flex:1">Grootte op TV<small>Kleiner = meer posters en kleinere tekst in beeld</small></span>
+      <select id="setTVScale" class="sel" style="width:auto;margin:0"><option value="0.7">Extra klein</option><option value="0.85">Klein</option><option value="1">Normaal</option><option value="1.25">Groot</option></select></label>
+
+    <label class="toggle"><input type="checkbox" id="setShrink"><span>Posters verkleinen<small>Laadt kleine versies van posters (sneller, vooral op Android TV). Er is altijd een plaatje bij elke film en serie.</small></span></label>
+
+    <label class="toggle"><span style="flex:1">Terugkijken: formaat<small>Probeer "ts" als terugkijken met m3u8 niet start</small></span>
+      <select id="setCatchup" class="sel" style="width:auto;margin:0"><option value="m3u8">m3u8 (HLS)</option><option value="ts">ts</option></select></label>
+
+    <div id="setRecRow" hidden>
+    <label class="toggle"><span style="flex:1">Opnames: eerder beginnen<small>Minuten vóór het begin van het programma (uitzendingen lopen vaak niet precies op tijd)</small></span>
+      <select id="setRecPre" class="sel" style="width:auto;margin:0"><option value="0">Op tijd</option><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option></select></label>
+    <label class="toggle"><span style="flex:1">Opnames: later stoppen<small>Minuten na het einde van het programma</small></span>
+      <select id="setRecPost" class="sel" style="width:auto;margin:0"><option value="0">Op tijd</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></label>
+    </div>
+
+    <div id="liveEngRow">
+    <label class="toggle"><span style="flex:1">Live-speler<small>Standaard speelt live tv af in mpv ("Altijd externe speler"). Kies "Automatisch" voor de webspeler (met programmagids; Android ook hls.js).</small></span>
+      <select id="setLiveEng" class="sel" style="width:auto;margin:0"><option value="auto">Automatisch</option><option value="hls">hls.js</option><option value="native">Ingebouwd</option><option value="ext">Altijd externe speler</option></select></label>
+    <label class="toggle"><input type="checkbox" id="setLiveAutoExt"><span>Bij mislukken automatisch in externe speler<small>Start de zender in mpv als de webspeler geen beeld krijgt.</small></span></label>
+    </div>
+
+    <h3>Beoordelingen (Rotten Tomatoes)</h3>
+    <p class="hint">Rotten Tomatoes- en IMDb-scores komen via OMDb. Vraag een gratis sleutel aan op <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a> (1000 opvragingen per dag) en vul hem hier in. Sterren van Internet Archive en je provider werken zonder sleutel.</p>
+    <input id="setOmdb" placeholder="OMDb API-sleutel" autocomplete="off">
+
+    <h3>Ondertitels (OpenSubtitles)</h3>
+    <p class="hint">Heeft een stream zelf geen ondertitels, dan zoekt KinoX Nederlands (anders Engels) bij <a href="https://www.opensubtitles.com/consumers" target="_blank" rel="noopener">opensubtitles.com</a>. Er zit al een standaardsleutel in; vul hier alleen iets in als je een eigen sleutel wilt gebruiken.</p>
+    <input id="setOsKey" placeholder="Eigen OpenSubtitles-sleutel (optioneel)" autocomplete="off">
+    <p class="hint">Daarnaast zoekt KinoX bij <a href="https://subdl.com" target="_blank" rel="noopener">SubDL</a> en <a href="https://subsource.net" target="_blank" rel="noopener">SubSource</a> en kiest de ondertitel die het best bij dit bestand past (release, onderlinge vergelijking en filmduur). Ook hier zit al een standaardsleutel in.</p>
+    <input id="setSubdlKey" placeholder="Eigen SubDL-sleutel (optioneel)" autocomplete="off">
+    <input id="setSubsourceKey" placeholder="Eigen SubSource-sleutel (optioneel)" autocomplete="off" style="margin-top:8px">
+    <label class="toggle"><input type="checkbox" id="setOsHash"><span>Ondertitel exact op bestand zoeken<small>KinoX leest 2 × 64 KB van de stream om de ondertitel te vinden die precies bij dit bestand hoort (minder uit de pas). Uit = alleen op titel zoeken.</small></span></label>
+    <label class="toggle"><span style="flex:1">Intro overslaan: sprong in seconden<small>Hoever de knop "Intro overslaan" (series) vooruit springt. Druk je meteen nog eens, dan gaat hij 10 s verder en onthoudt KinoX het intro-einde voor die serie. In mpv op Windows werkt de toets <b>i</b>.</small></span><input id="setIntroSecs" type="number" min="10" max="300" step="5" style="width:80px"></label>
+    <button class="btn" id="setIntroReset" type="button">Onthouden intro-tijden wissen</button>
+    <label class="toggle"><span style="flex:1">Live terugspoelen (MB geheugen)<small>Hoeveel live tv mpv bewaart om terug te spoelen (±1 MB per 1,3 s bij HD). 0 = uit. In de Android-app (ingebouwde mpv) is de buffer in het geheugen, maximaal 1024 MB op een telefoon en 512 MB op een tv (de helft is om terug te spoelen). Er wordt niets vooraf gereserveerd: het geheugen groeit pas naarmate je kijkt en wordt direct vrijgegeven bij een andere zender, bij sluiten en bij terug naar live. Opnemen: toets <b>r</b> in mpv, of de knop ⏺ in de ingebouwde speler.</small></span><input id="setTsMB" type="number" min="0" max="4096" step="64" style="width:90px"></label>
+    <button class="btn" id="setRecFolder" type="button" hidden>Map met opnames openen</button>
+
+    <h3>Gratis bronnen</h3>
+    <div id="builtinList"></div>
+
+    <h3>IPTV-abonnementen</h3>
+    <div id="subList"></div>
+    <button class="btn" id="btnPair" type="button" hidden>📱 Invullen via je telefoon</button>
+    <p class="hint" id="pairHint" hidden>Scan een code met je telefoon en plak daar je link: handiger dan typen met de afstandsbediening.</p>
+    <form id="subForm" class="subform">
+      <input id="subPaste" placeholder="Plak hier je link of gegevens: wordt automatisch ingevuld" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="seg">
+        <label><input type="radio" name="stype" value="xtream" checked> Xtream Codes</label>
+        <label><input type="radio" name="stype" value="m3u"> M3U-link</label>
+      </div>
+      <input name="name" placeholder="Naam (bijv. Mijn provider)" required>
+      <div data-for="xtream">
+        <input name="server" placeholder="Server (http://provider.tv:8080)">
+        <div class="two"><input name="user" placeholder="Gebruikersnaam" autocomplete="off"><input name="pass" type="password" placeholder="Wachtwoord" autocomplete="off"></div>
+      </div>
+      <div data-for="m3u" hidden><input name="url" placeholder="M3U-URL (http://…/get.php?…)"></div>
+      <button class="btn primary" type="submit">Abonnement toevoegen</button>
+      <p class="hint">Inloggegevens blijven alleen op dit apparaat.</p>
+    </form>
+
+    <div id="webOnly">
+      <h3>CORS-proxy (alleen web-versie)</h3>
+      <p class="hint">In de browser blokkeren veel servers verzoeken van andere sites. De Android- en Windows-app hebben hier geen last van. Draai <code>proxy.py</code> (bijv. op je Pi) en vul hier het adres in.</p>
+      <input id="setProxy" placeholder="http://192.168.1.10:8090/proxy?url=">
+    </div>
+
+    <h3>Speler</h3>
+    <label class="toggle"><input type="checkbox" id="setExtAlways"><span>Altijd afspelen in de standaardspeler (mpv)<small>mpv zit ingebouwd in de app: Android met mpv-bediening, Android TV met MPVNova-bediening, Windows in het KinoX-venster. Uit = eerst de webspeler; kies per titel via “↗”.</small></span></label>
+    <div id="extAndroid">
+      <select id="setExtApp" class="sel"></select>
+      <p class="hint" id="extStatus" hidden></p>
+      <input id="setExtPkg" placeholder="Pakketnaam, bijv. org.videolan.vlc" hidden>
+    </div>
+    <div id="extIos" hidden>
+      <label class="toggle"><span style="flex:1">Externe speler (iPhone/iPad)<small>Voor films die de ingebouwde speler niet aankan (bijv. MKV). Installeer VLC of Infuse uit de App Store. Gebruik de knop ↗ bij een film of zender.</small></span>
+      <select id="setIosApp" class="sel" style="width:auto;margin:0"><option value="vlc">VLC</option><option value="infuse">Infuse</option></select></label>
+    </div>
+    <div id="extWin">
+      <div class="two"><input id="setWinPath" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"><button class="btn" id="btnWinBrowse" type="button">Bladeren…</button></div>
+      <p class="hint" id="winFound"></p>
+      <input id="setWinArgs" placeholder="Extra opties (optioneel), bijv. --fullscreen {url}">
+      <p class="hint"><code>{url}</code> en <code>{title}</code> worden ingevuld. Leeg = standaard voor VLC, mpv, MPC en PotPlayer.</p>
+    </div>
+    <p class="hint" id="extWeb">In de browser op de computer downloadt KinoX een <code>.m3u</code>-bestand dat opent in je standaard mediaspeler (bijv. VLC). Met de Windows-app start je de speler direct.</p>
+    <button class="btn" id="btnExtTest" type="button">Test externe speler</button>
+
+    <h3>Onderhoud</h3>
+    <button class="btn" id="btnRecheck">Index opnieuw laden</button>
+    <p class="hint" id="envInfo"></p>
+
+    <div class="about">
+      <img src="icons/icon-192.png" alt="KinoX">
+      <div><strong>KinoX</strong><br>Een Regtur-productie<br><a href="https://github.com/Darude91/Regtur" target="_blank" rel="noopener">github.com/Darude91/Regtur</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="castPick" hidden>
+  <div class="modal-card settings">
+    <button class="iconbtn close" data-close>✕</button>
+    <h2>Casten naar…</h2>
+    <div id="castPickList"></div>
+    <p class="hint" id="castPickMsg"></p>
+    <button class="btn" id="castRescan">↻ Opnieuw zoeken</button>
+  </div>
+</div>
+<div class="castbar" id="castBar" hidden>
+  <div class="cast-info"><span id="castName"></span><span id="castTitle"></span><span id="castTime"></span></div>
+  <div class="cast-btns">
+    <button class="iconbtn" id="castBack" aria-label="30 seconden terug">⟲30</button>
+    <button class="iconbtn" id="castToggle" aria-label="Afspelen/pauzeren">⏸</button>
+    <button class="iconbtn" id="castFwd" aria-label="30 seconden vooruit">30⟳</button>
+    <button class="iconbtn" id="castDev" aria-label="Ander apparaat">📡</button>
+    <button class="iconbtn" id="castStop" aria-label="Stop casten">⏹</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="vendor/hls.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="build.js"></script>
+<script src="app.js"></script>
+<script src="subs.js"></script>
+<script src="youtube.js"></script>
+<script src="radio.js"></script>
+</body>
+</html>
