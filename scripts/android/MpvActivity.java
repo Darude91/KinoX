@@ -356,7 +356,10 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
                 if (ld != null) { Mpv.opt("log-file", new File(ld, "kinox-mpv.log").getPath()); Mpv.opt("msg-level", "all=v,ffmpeg=warn"); }
             } catch (Throwable ignored) { }
         }
-        if (Mpv.isMpvAndroid()) Mpv.opt("profile", "fast");     // mpv for Android start altijd met de telefoon-defaults
+        // Zowel mpv for Android als MPVNova starten ALTIJD met profile=fast (lichte shaders: bilinear, geen dither, geen HDR-piekberekening).
+        // Zonder dit profiel gebruikt libmpv zware GPU-paden (dither met float-textures, compute-shaders voor HDR); de GPU van de Philips-oled
+        // kan die niet renderen -> zwart beeld mét geluid, onafhankelijk van de gekozen decoder. De Changhong redt het wel.
+        Mpv.opt("profile", "fast");
         Mpv.opt("vo", "gpu");
         Mpv.opt("gpu-context", "android");
         Mpv.opt("opengl-es", "yes");
