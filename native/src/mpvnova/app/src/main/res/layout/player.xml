@@ -1,0 +1,901 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    MPV Player overlay - Android TV 10-foot UI
+    ==========================================
+    One-row left-aligned control bar at the bottom, thin purple seekbar, title
+    aligned left, time on the far right.
+
+    All @+id values that existed in the legacy layout are preserved so
+    MPVActivity.kt binds unchanged; new buttons (controlsScrim,
+    voiceBoostBtn, volumeBoostBtn, nightModeBtn) are wired in MPVActivity.kt.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <app.mpvnova.player.MPVView
+        android:id="@+id/player"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <View
+        android:id="@+id/playerBrightnessOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="#000000"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <!-- Opaque backdrop that hides stream-open churn (embedded cover-art flash + the
+         demuxer's far-offset network seeks) until the first real frame. Driven by
+         streamOpenLoading in refreshLoadingOverlay(); sits below the loading chip. -->
+    <View
+        android:id="@+id/streamLoadingCover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="#000000"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/loadingOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:alpha="0"
+        android:background="@drawable/bg_player_toast"
+        android:elevation="8dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="22dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="18dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ProgressBar
+            android:id="@+id/loadingSpinner"
+            style="?android:attr/progressBarStyleLarge"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/tv_text_dim" />
+
+        <TextView
+            android:id="@+id/loadingText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif"
+            android:letterSpacing="0.08"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="@string/player_loading_stream"
+            android:textAllCaps="true"
+            android:textColor="@color/tv_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <RelativeLayout
+        android:id="@+id/outside"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- Dark scrim behind control bar for legibility.
+             Bound in MPVActivity so visibility follows the controls. -->
+        <View
+            android:id="@+id/controlsScrim"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_alignParentBottom="true"
+            android:background="@drawable/bg_scrim_bottom"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <!-- =============== BOTTOM CONTROLS PANEL =============== -->
+        <LinearLayout
+            android:id="@+id/controls"
+            style="?buttonBarStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="48dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_player_controls"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingTop="10dp"
+            android:visibility="gone"
+            tools:visibility="visible"
+            android:paddingEnd="18dp"
+            android:paddingBottom="8dp">
+
+            <!-- Title row (left-aligned) -->
+            <LinearLayout
+                android:id="@+id/controls_title_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/titleTextView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="start"
+                    android:singleLine="true"
+                    android:textColor="@color/tv_text"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="-0.01"
+                    android:visibility="gone"
+                    tools:text="Song Title" />
+
+                <TextView
+                    android:id="@+id/minorTitleTextView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="start"
+                    android:singleLine="true"
+                    android:textColor="@color/tv_text_dim"
+                    android:textSize="13sp"
+                    android:letterSpacing="0.06"
+                    android:visibility="gone"
+                    tools:text="Artist / Album" />
+
+                <TextView
+                    android:id="@+id/fullTitleTextView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="start"
+                    android:letterSpacing="0.01"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="0dp"
+                    android:paddingBottom="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/tv_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    tools:text="Wistoria: Wand and Sword - S01E08" />
+
+            </LinearLayout>
+
+            <!-- Seekbar: thin progress line, no inline time.
+                 Flat: was wrapped in a weighted LinearLayout with a single
+                 child; the wrapper added a layout pass and the weight
+                 forced a two-pass measure for no functional reason. -->
+            <app.mpvnova.player.ChapterSeekBar
+                android:id="@+id/playbackSeekbar"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="@null"
+                android:focusable="true"
+                android:focusableInTouchMode="false"
+                android:progressDrawable="@drawable/seekbar_progress_tv"
+                android:splitTrack="false"
+                android:thumb="@drawable/seekbar_thumb_tv"
+                android:thumbOffset="12dp" />
+
+            <!-- Button row wrapper: reorderable icons on LEFT, time on RIGHT -->
+            <LinearLayout
+                android:id="@+id/controlsContentRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:layoutDirection="ltr"
+                android:orientation="horizontal">
+
+                <!-- Reorderable action buttons (MPVActivity.updateAudioUI re-orders
+                     children of this group, so only views WITH stable ids belong here). -->
+                <LinearLayout
+                    android:id="@+id/controls_button_group"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="12dp"
+                    android:gravity="center_vertical|start"
+                    android:orientation="horizontal">
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/playBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/btn_play"
+                        app:tint="@color/tv_text"
+                        tools:src="@drawable/ic_play_arrow_black_24dp">
+                        <requestFocus />
+                    </app.mpvnova.player.ShadowImageButton>
+
+                    <!-- Next Chapter: press = skip to next chapter, hold = chapter picker -->
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/nextChapterBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/btn_next_chapter"
+                        android:visibility="gone"
+                        app:srcCompat="@drawable/ic_next_chapter_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/prevBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/dialog_prev"
+                        app:srcCompat="@drawable/ic_skip_previous_black_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/nextBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/dialog_next"
+                        app:srcCompat="@drawable/ic_skip_next_black_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/cycleSubsBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/track_subs"
+                        app:srcCompat="@drawable/ic_subtitles_black_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/cycleAudioBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/track_audio"
+                        app:srcCompat="@drawable/ic_audiotrack_black_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <Button
+                        android:id="@+id/cycleSpeedBtn"
+                        style="?buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="56dp"
+                        android:minHeight="48dp"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:textColor="@color/tv_text"
+                        tools:text="1.00X" />
+
+                    <Button
+                        android:id="@+id/cycleDecoderBtn"
+                        style="?buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="56dp"
+                        android:minHeight="48dp"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:textColor="@color/tv_text"
+                        tools:text="HW+" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/videoFiltersBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/video_filter_presets_title"
+                        app:srcCompat="@drawable/ic_filter_alt_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/statsToggleBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/toggle_stats"
+                        app:srcCompat="@drawable/round_code_24"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/verticalScaleBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:contentDescription="@string/vertical_scale"
+                        app:srcCompat="@drawable/ic_height_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/subAdjustBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:contentDescription="@string/subtitle_adjust"
+                        app:srcCompat="@drawable/ic_sub_adjust_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/voiceBoostBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/btn_voice_boost"
+                        app:srcCompat="@drawable/ic_voice_boost_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/volumeBoostBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/btn_volume_boost"
+                        app:srcCompat="@drawable/ic_volume_boost_24dp"
+                        app:tint="@color/tv_text" />
+
+                    <app.mpvnova.player.ShadowImageButton
+                        android:id="@+id/nightModeBtn"
+                        style="@style/MpvPlayer.ButtonBarIconButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/btn_night_mode"
+                        app:srcCompat="@drawable/ic_night_mode_24dp"
+                        app:tint="@color/tv_text" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/playbackTimeGroup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_purple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/playbackPositionTxt"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:gravity="center"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:textColor="@color/tv_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="03:29" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:text="@string/player_time_separator"
+                        android:textColor="@color/tv_text_mute"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/playbackDurationTxt"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:gravity="center"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:textColor="@color/tv_text_dim"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="23:48" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- =============== SKIP INTRO/OUTRO/RECAP BUTTON =============== -->
+        <!-- Shown by SkipSegmentsMode.BUTTON during a skippable segment. OK is also routed
+             through handleSkipButtonKey so remote behavior remains available before focus moves. -->
+        <RelativeLayout
+            android:id="@+id/skipSegmentBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_alignParentBottom="true"
+            android:layout_marginStart="28dp"
+            android:layout_marginBottom="120dp"
+            android:background="@drawable/bg_skip_button"
+            android:clickable="true"
+            android:elevation="10dp"
+            android:focusable="true"
+            android:importantForAccessibility="yes"
+            android:minWidth="160dp"
+            android:minHeight="72dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/skipSegmentContent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="160dp"
+                android:minHeight="72dp"
+                android:duplicateParentState="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="13dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="12dp">
+
+                <FrameLayout
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/bg_skip_icon_chip"
+                    android:duplicateParentState="true">
+
+                    <ImageView
+                        android:id="@+id/skipSegmentBtnIcon"
+                        android:contentDescription="@null"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        app:srcCompat="@drawable/ic_skip_segment"
+                        app:tint="?attr/mpvAccentHot" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/skipSegmentBtnEyebrow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:text="@string/skip_button_eyebrow"
+                        android:textAllCaps="true"
+                        android:textColor="?attr/mpvAccentHot"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/skipSegmentBtnText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:shadowColor="#CC000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:textColor="@color/tv_text"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        tools:text="Intro" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <app.mpvnova.player.SkipButtonCountdownView
+                android:id="@+id/skipSegmentCountdown"
+                android:layout_width="0dp"
+                android:layout_height="3dp"
+                android:layout_alignStart="@id/skipSegmentContent"
+                android:layout_alignEnd="@id/skipSegmentContent"
+                android:layout_alignBottom="@id/skipSegmentContent"
+                android:layout_marginStart="18dp"
+                android:layout_marginEnd="18dp"
+                android:layout_marginBottom="5dp"
+                android:importantForAccessibility="no"
+                android:visibility="invisible" />
+        </RelativeLayout>
+
+        <!-- Minimal seek overlay: shown only while seeking with ◀/▶ when the
+             "minimal seekbar while seeking" option is on. Kept outside @id/controls
+             so it never drags in the scrim/clock/autopause machinery. -->
+        <LinearLayout
+            android:id="@+id/seekOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:layout_marginStart="32dp"
+            android:layout_marginEnd="32dp"
+            android:layout_marginBottom="28dp"
+            android:alpha="0"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/seekOverlayTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_player_toast"
+                android:elevation="8dp"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:textColor="@color/tv_text"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                tools:text="03:29 / 23:48" />
+
+            <app.mpvnova.player.ChapterSeekBar
+                android:id="@+id/seekOverlayBar"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:max="1000"
+                android:maxHeight="8dp"
+                android:minHeight="8dp"
+                android:progressDrawable="@drawable/seekbar_progress_tv"
+                android:splitTrack="false"
+                android:thumb="@null"
+                tools:progress="350" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/timeInfoPanel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_alignParentTop="true"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_glass_panel"
+            android:gravity="center_horizontal"
+            android:minWidth="132dp"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp"
+            tools:ignore="RelativeOverlap">
+
+            <TextView
+                android:id="@+id/dateTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:fontFamily="sans-serif"
+                android:textColor="@color/tv_text_dim"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:text="June 19th, 2026"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/clockTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:textColor="@color/tv_text"
+                android:textSize="18.75sp"
+                tools:text="01:02 AM" />
+
+            <TextView
+                android:id="@+id/endsAtTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif"
+                android:textColor="@color/tv_text_dim"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="Ends at 01:22 AM" />
+        </LinearLayout>
+
+        <!-- =============== TOP-LEFT: STATS FOR NERDS =============== -->
+        <android.widget.TextView
+            android:id="@+id/statsTextView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_below="@id/timeInfoPanel"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_glass_panel"
+            android:fontFamily="sans-serif"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="10dp"
+            android:shadowColor="#000000"
+            android:shadowDx="1"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:textColor="?attr/mpvAccentHot"
+            android:textSize="11sp"
+            android:visibility="gone"
+            tools:text="60 FPS"
+            tools:visibility="visible" />
+
+        <!-- =============== TOP-CENTER: MEDIA TITLE =============== -->
+        <LinearLayout
+            android:id="@+id/playerTitleOverlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_glass_panel"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="8dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="11dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/playerTitleContextRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:maxWidth="464dp"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/playerTitleSeason"
+                    style="@style/MpvTv.PlayerToastTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.06"
+                    android:maxLines="1"
+                    android:paddingStart="3dp"
+                    android:paddingEnd="3dp"
+                    android:textColor="?attr/mpvAccentHot"
+                    android:textSize="14sp"
+                    tools:text="Season 1" />
+
+                <TextView
+                    android:id="@+id/playerTitleContextSeparator"
+                    style="@style/MpvTv.PlayerToastTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="5dp"
+                    android:text="@string/player_metadata_separator"
+                    android:textColor="@color/tv_text_dim"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/playerTitleEpisodeNumber"
+                    style="@style/MpvTv.PlayerToastTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.06"
+                    android:maxLines="1"
+                    android:paddingStart="3dp"
+                    android:paddingEnd="3dp"
+                    android:textColor="?attr/mpvAccentHot"
+                    android:textSize="14sp"
+                    tools:text="Episode 3" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/playerTitlePrimary"
+                style="@style/MpvTv.PlayerToastTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:letterSpacing="0"
+                android:maxLines="3"
+                android:maxWidth="464dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:textAllCaps="false"
+                android:textColor="@color/tv_text"
+                android:textSize="18.75sp"
+                tools:text="Attack on Titan" />
+
+            <TextView
+                android:id="@+id/playerTitleSecondary"
+                style="@style/MpvTv.PlayerToastTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:letterSpacing="0"
+                android:maxLines="3"
+                android:maxWidth="464dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:textAllCaps="false"
+                android:textColor="@color/tv_text"
+                android:textSize="13.75sp"
+                android:visibility="gone"
+                tools:text="To You, in 2000 Years"
+                tools:visibility="visible" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/playerToast"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentLeft="true"
+            android:layout_alignParentTop="true"
+            android:alpha="0"
+            android:background="@drawable/bg_glass_panel"
+            android:elevation="10dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="12dp"
+            android:visibility="gone"
+            tools:ignore="RtlHardcoded">
+
+            <TextView
+                android:id="@+id/playerToastTitle"
+                style="@style/MpvTv.PlayerToastTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:gravity="center"
+                android:maxWidth="420dp"
+                android:textColor="?attr/mpvAccentHot"
+                android:visibility="gone"
+                tools:text="Voice boost"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/playerToastMessage"
+                style="@style/MpvTv.PlayerToastMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxWidth="420dp"
+                tools:text="Clear" />
+        </LinearLayout>
+
+        <!-- =============== TOP-RIGHT: PIP/MENU PILL =============== -->
+        <LinearLayout
+            android:id="@+id/top_controls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_alignParentEnd="true"
+            android:layout_marginTop="20dp"
+            android:layout_marginEnd="20dp"
+            android:background="@drawable/bg_player_top"
+            android:orientation="horizontal"
+            android:padding="6dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <app.mpvnova.player.ShadowImageButton
+                android:id="@+id/topPiPBtn"
+                style="@style/MpvPlayer.ButtonBarIconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/action_pip"
+                android:padding="8dp"
+                app:srcCompat="@drawable/ic_picture_in_picture_24dp"
+                app:tint="@color/tv_text" />
+
+            <app.mpvnova.player.ShadowImageButton
+                android:id="@+id/topMenuBtn"
+                style="@style/MpvPlayer.ButtonBarIconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/action_settings"
+                android:padding="8dp"
+                app:srcCompat="@drawable/ic_settings_black_24dp"
+                app:tint="@color/tv_text" />
+        </LinearLayout>
+
+    </RelativeLayout>
+
+    <FrameLayout
+        android:id="@+id/screensaverOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:visibility="gone">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/screensaverLogo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
+
+        <View
+            android:id="@+id/screensaverScanlines"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/crt_scanlines" />
+
+        <View
+            android:id="@+id/screensaverVignette"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/crt_vignette" />
+    </FrameLayout>
+</FrameLayout>
