@@ -1,0 +1,62 @@
+package app.mpvnova.player
+
+import android.view.KeyEvent
+import android.view.View
+
+// ◀/▶ from the hidden state. Minimal-seekbar shows just the slim bar, hide-controls
+// shows nothing, and the default opens the full controls.
+internal fun MPVActivity.seekFromHiddenControls(ev: KeyEvent) {
+    when {
+        !playerUiCustomization.seekbarVisible || minimalSeekbarWhileSeeking -> {
+            seekPlaybackFromDpad(seekDeltaFromDpadEvent(ev))
+            showMinimalSeekOverlay()
+        }
+        hideControlsWhileSeeking -> seekPlaybackFromDpad(seekDeltaFromDpadEvent(ev))
+        else -> {
+            showControls()
+            btnSelected = 0
+            // No requestFocus — setDpadSelected drives the highlight; framework
+            // focus would trigger window-wide traversal.
+            updateSelectedDpadButton()
+            seekPlaybackFromDpad(seekDeltaFromDpadEvent(ev))
+        }
+    }
+}
+
+internal fun MPVActivity.showMinimalSeekOverlay() {
+    if (psc.duration <= 0L) return
+    updateMinimalSeekOverlay(pendingDpadSeekPreviewMs ?: psc.position)
+    fadeHandler.removeCallbacks(seekOverlayHideRunnable)
+    binding.seekOverlay.animate().cancel()
+    binding.seekOverlay.setVisibilityIfChanged(View.VISIBLE)
+    syncTimelineOverlayVisible()
+    binding.seekOverlay.post { updatePlayerToastPlacement() }
+    if (binding.seekOverlay.alpha != 1f) binding.seekOverlay.alpha = 1f
+    fadeHandler.postDelayed(seekOverlayHideRunnable, SEEK_OVERLAY_VISIBLE_MS)
+}
+
+internal fun MPVActivity.updateMinimalSeekOverlay(positionMs: Long) {
+    val durationMs = psc.duration.coerceAtLeast(0L)
+    if (durationMs <= 0L)
+        return
+    val displayPositionMs = positionMs.coerceIn(0L, durationMs)
+    binding.seekOverlayBar.setChapterGapMode(true)
+    binding.seekOverlayBar.progress = (displayPositionMs * SEEK_OVERLAY_BAR_MAX / durationMs).toInt()
+    updatePlaybackBuffer()
+    updateSeekOverlayReservedWidth(psc.durationSec)
+    binding.seekOverlayTime.setTextIfChanged(
+        "${Utils.prettyTime((displayPositionMs / MILLIS_PER_SECOND_LONG).toInt())} / " +
+            Utils.prettyTime(psc.durationSec)
+    )
+}
+
+internal fun MPVActivity.hideMinimalSeekOverlay() {
+    fadeHandler.removeCallbacks(seekOverlayHideRunnable)
+    if (binding.seekOverlay.visibility != View.GONE) {
+        binding.seekOverlay.animate().cancel()
+        binding.seekOverlay.visibility = View.GONE
+        binding.seekOverlay.alpha = 0f
+        updatePlayerToastPlacement()
+        syncTimelineOverlayVisible()
+    }
+}
