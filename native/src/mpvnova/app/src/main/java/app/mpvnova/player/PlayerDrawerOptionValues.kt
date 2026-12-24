@@ -1,0 +1,39 @@
+package app.mpvnova.player
+
+@Suppress("CyclomaticComplexMethod")
+internal fun MPVActivity.drawerOptionValue(option: PlayerDrawerOption): String = when (option) {
+    PlayerDrawerOption.VIDEO_EDGE_CLEANUP -> videoEdgeCleanupLabel()
+    PlayerDrawerOption.PREFERRED_DECODER -> {
+        val mode = normalizedPreferredDecoderMode(decoderFallback.preferredDecoderMode)
+        decoderModeCompactLabel(mode)
+    }
+    PlayerDrawerOption.HI10P_FALLBACK -> hi10pFallbackOption(decoderFallback.hi10pFallbackTuning).compactLabel
+    PlayerDrawerOption.FILTER_PRESETS -> videoFilterPresetLabel()
+    PlayerDrawerOption.UPSCALING_FILTER -> videoScalerDrawerValue(VideoScalerSetting.UPSCALING)
+    PlayerDrawerOption.DOWNSCALING_FILTER -> videoScalerDrawerValue(VideoScalerSetting.DOWNSCALING)
+    PlayerDrawerOption.DEBANDING -> videoDebandingDrawerValue()
+    PlayerDrawerOption.INTERPOLATION -> videoInterpolationDrawerValue()
+    PlayerDrawerOption.TEMPORAL_FILTER -> videoScalerDrawerValue(VideoScalerSetting.TEMPORAL)
+    PlayerDrawerOption.SHADERS -> {
+        val shaders = UserShaderManager.shaders(this)
+        if (UserShaderManager.isEnabled(this)) {
+            getString(R.string.shader_status, shaders.count { it.enabled }, shaders.size)
+        } else {
+            getString(R.string.shader_status_manager_off, shaders.size)
+        }
+    }
+    PlayerDrawerOption.SEEK_STEP -> seekStepLabel(seekStepMs)
+    PlayerDrawerOption.SCREENSAVER -> screensaverDrawerSummary()
+    PlayerDrawerOption.UI_FONT -> UiFont.currentLabel(this)
+    PlayerDrawerOption.APPEARANCE_COLORS -> colorThemeDrawerValue()
+    PlayerDrawerOption.TITLE_STYLE -> getString(R.string.player_title_style_drawer_value)
+    PlayerDrawerOption.PLAYER_UI_STYLE -> getString(R.string.player_ui_customization_drawer_value)
+}
+
+private fun MPVActivity.colorThemeDrawerValue(): String {
+    val style = AppearanceTheme.currentCustomization(this)
+    ColorThemeBuiltInPreset.matching(style)?.let { return getString(it.labelRes) }
+    val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(applicationContext)
+    ColorThemeCustomPresetStore.read(prefs).firstOrNull { it.style == style }?.let { return it.name }
+    return getString(appearanceColorChoice(style.accentId).labelRes)
+}
