@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English-only developer diagnostics; excluded from release source sets. -->
+    <string name="debug_video_only" translatable="false">video only</string>
+    <string name="debug_decoders_only" translatable="false">decoders only</string>
+</resources>
