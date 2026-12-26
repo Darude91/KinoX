@@ -1,0 +1,210 @@
+name: Bouw KinoX
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build-nummer in de app zetten
+        shell: bash
+        run: echo "window.KD_BUILD = '#${{ github.run_number }} (${GITHUB_SHA::7})';" > www/build.js
+      - name: mpv downloaden en meeleveren (standaardspeler)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/mpv
+          URL=$(gh api repos/shinchiro/mpv-winbuild-cmake/releases/latest --jq '[.assets[] | select(.name | test("^mpv-x86_64-[0-9]{8}-git-.*\\.7z$"))][0].browser_download_url')
+          echo "mpv: $URL"
+          curl -fsSL "$URL" -o mpv.7z
+          7z x mpv.7z -obuild/mpv -y >/dev/null
+          # mpv.exe moet direct in build/mpv/ staan (niet in een submap), anders vindt de app hem niet
+          MPV=$(find build/mpv -iname mpv.exe | head -1)
+          test -n "$MPV"
+          if [ "$(dirname "$MPV")" != "build/mpv" ]; then cp -R "$(dirname "$MPV")"/. build/mpv/; fi
+          ls build/mpv
+          test -f build/mpv/mpv.exe
+      - run: npm install
+      - run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinox-windows
+          path: dist/*.exe
+
+  android:
+    name: Android (2 APK's — tv met MPVNova-libmpv, telefoon met mpv-for-Android-libmpv)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build-nummer in de app zetten
+        run: echo "window.KD_BUILD = '#${{ github.run_number }} (${GITHUB_SHA::7})';" > www/build.js
+      - run: npm install
+      - name: Echte libmpv ophalen (tv = MPVNova 2026-12-09-hotfix2, telefoon = mpv for Android 2026-09-17)
+        run: bash native/fetch-libs.sh
+      - name: Nieuwste officiële MPVNova-APK ophalen (terugvalspeler in de tv-APK)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p native/nova
+          url=$(gh api repos/Laskco/mpvNova/releases/latest --jq '[.assets[] | select((.name | endswith("universal-release.apk")) and (.name | contains("api29") | not))][0].browser_download_url')
+          curl -fL --retry 3 -o native/nova/mpvnova.apk "$url"
+          unzip -tq native/nova/mpvnova.apk
+      - run: npx cap add android
+      - name: Android TV + telefoon (leanback, banner, iconen, http-streams)
+        run: |
+          sudo apt-get install -y imagemagick >/dev/null
+          python3 scripts/patch-android.py android build/icon.png
+      - run: npx cap sync android
+      - name: Controle - zit de nieuwste web-code in de APK?
+        run: |
+          grep -c 'btnDl' android/app/src/main/assets/public/index.html || true
+          cat android/app/src/main/assets/public/build.js
+      - name: Gradle-cache + Maven-mirror (Maven Central geeft op GitHub-runners soms 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def fix = { repos ->
+              repos.all { r ->
+                  if (r instanceof MavenArtifactRepository && r.url.toString().contains('repo.maven.apache.org')) {
+                      r.url = mirror
+                  }
+              }
+          }
+          beforeSettings { s ->
+              fix(s.pluginManagement.repositories)
+              fix(s.buildscript.repositories)
+          }
+          allprojects {
+              fix(buildscript.repositories)
+              fix(repositories)
+          }
+          GRADLE
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package.json', 'scripts/patch-android.py', 'native/fetch-libs.sh') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: APK's bouwen (tv + telefoon; ondertekend als er een keystore-secret is, anders debug)
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > app/release.keystore
+            cat >> app/build.gradle <<GRADLE
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file('release.keystore')
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias System.getenv('KEY_ALIAS')
+                      keyPassword System.getenv('KEY_PASS')
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          GRADLE
+            for i in 1 2 3; do ./gradlew assembleTvRelease assemblePhoneRelease --no-daemon && break; echo "Poging $i mislukt, wacht en probeer opnieuw"; [ $i = 3 ] && exit 1; sleep $((i*30)); done
+            cp app/build/outputs/apk/tv/release/app-tv-release.apk ../KinoX-tv.apk
+            cp app/build/outputs/apk/phone/release/app-phone-release.apk ../KinoX-phone.apk
+          else
+            for i in 1 2 3; do ./gradlew assembleTvDebug assemblePhoneDebug --no-daemon && break; echo "Poging $i mislukt, wacht en probeer opnieuw"; [ $i = 3 ] && exit 1; sleep $((i*30)); done
+            cp app/build/outputs/apk/tv/debug/app-tv-debug.apk ../KinoX-tv.apk
+            cp app/build/outputs/apk/phone/debug/app-phone-debug.apk ../KinoX-phone.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinox-android
+          path: |
+            KinoX-tv.apk
+            KinoX-phone.apk
+
+  web:
+    name: Web (browser-versie)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build-nummer in de app zetten
+        run: echo "window.KD_BUILD = '#${{ github.run_number }} (${GITHUB_SHA::7})';" > www/build.js
+      - name: Web-zip maken
+        run: zip -r KinoX-web.zip www proxy.py start-web.bat start-web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinox-web
+          path: KinoX-web.zip
+
+  pages:
+    name: Webapp online zetten (GitHub Pages)
+    runs-on: ubuntu-latest
+    continue-on-error: true      # mislukt zolang Pages niet aan staat; blokkeert de rest niet
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build-nummer in de app zetten
+        run: echo "window.KD_BUILD = '#${{ github.run_number }} (${GITHUB_SHA::7})';" > www/build.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    name: Downloads publiceren
+    needs: [windows, android, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: KinoX (nieuwste build)
+          prerelease: false
+          make_latest: true
+          body: |
+            **Android:** twee APK's, elk met de echte libmpv van de bijbehorende app. **Telefoon/tablet:** `KinoX-phone.apk` (mpv for Android). **Android TV / Google TV / Fire TV:** `KinoX-tv.apk` (MPVNova). Installeer (sta "onbekende bronnen" toe); op de tv via de app *Downloader* of *Send Files to TV*, KinoX staat daarna op je startscherm.
+            **Webbrowser:** `KinoX-web.zip`. Pak uit en start `start-web.bat` (Windows) of `sh start-web.sh` (Linux, macOS, Raspberry Pi); Python 3 is nodig. Open daarna http://localhost:8090/.
+            **Windows:** `KinoX-Setup-*.exe` (installer) of `KinoX-Portable-*.exe` (zonder installatie).
+          files: out/*
