@@ -434,7 +434,7 @@ end
   let defaults = [];
   if (isMpv) {
     try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, ''); } catch {}
-    defaults = ['--log-file=' + logFile, (o.noSub ? '--sid=no' : '--slang=nl,nld,dut,nl-NL,nl-BE,en,eng'), '--tls-verify=no', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', '--hwdec=auto-safe', ...(o.live ? (o.tsMB > 0 ? ['--demuxer-max-back-bytes=' + Math.min(4096, Math.round(o.tsMB)) + 'MiB', '--force-seekable=yes'] : []) : ['--save-position-on-quit'])];
+    defaults = ['--log-file=' + logFile, ...(o.noSub ? ['--slang=nl,nld,dut,nl-NL,nl-BE', '--subs-fallback=no'] : ['--slang=nl,nld,dut,nl-NL,nl-BE,en,eng']), '--tls-verify=no', '--hls-bitrate=max', '--cache=yes', '--demuxer-max-bytes=256MiB', '--demuxer-readahead-secs=60', '--hwdec=auto-safe', ...(o.live ? (o.tsMB > 0 ? ['--demuxer-max-back-bytes=' + Math.min(4096, Math.round(o.tsMB)) + 'MiB', '--force-seekable=yes'] : []) : ['--save-position-on-quit'])];
     // "Van begin af": mpv hervat anders zelf vanaf de bewaarde positie (watch_later)
     if (o.fromStart && !o.live) defaults.push('--resume-playback=no', '--start=0');
     {   // ondertitelgrootte/-positie/-stijl en beeldverhouding uit de app-instellingen

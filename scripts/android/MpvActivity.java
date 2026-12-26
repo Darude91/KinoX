@@ -154,7 +154,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     private boolean noisyReg;
     private String url, title, subUrl, subLang;
     private String subSize = "m", subPos = "low", subStyle = "white", aspectMode = "fit";
-    private boolean noSub;          // Nederlands gesproken/ondertiteld volgens titel of categorie: geen automatisch ondertitelspoor
+    private boolean noSub;          // NL volgens titel of categorie: niets downloaden, alleen een Nederlands spoor uit de stream zelf tonen
+    private boolean nlPicked;
     private long startMs;
     private boolean tv, live;
     private volatile Thread subThread;
@@ -401,7 +402,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         if (tv) applyMpvNovaDefaults();
         Mpv.opt("hls-bitrate", "max");                          // hoogste kwaliteit, net als de rest van KinoX
         applyLook();
-        if (noSub) Mpv.opt("sid", "no");                        // NL in de titel: niets automatisch tonen (handmatig kiezen kan nog)
+        if (noSub) Mpv.opt("sid", "no");                        // NL in de titel: geen anderstalig spoor; een Nederlands spoor kiest pickStreamDutch()
         else Mpv.opt("slang", "nl,nld,dut,nl-NL,nl-BE,en,eng"); // ingebouwd Nederlands spoor, anders Engels
         Mpv.opt("sub-scale-with-window", "yes");
         Mpv.opt("keep-open", "yes");                            // einde = stilstaan op laatste beeld → wij sluiten netjes af
@@ -452,6 +453,8 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
         long now = SystemClock.uptimeMillis();
         loaded = true; started = false; sawBusy = false; subChecked = true; streamDead = false; subGate = false;
         loadedAt = now; openedAt = now; pos = -1; dur = -1; firstPos = -1; timeOff = Double.NaN;
+        nlPicked = false;
+        if (noSub) Mpv.prop("sid", "no");   // een eerder gekozen spoornummer niet meenemen naar de volgende stream
         introDone = false; tuneUntil = 0; outroAt = Double.NaN; behindSeen = false;
         videoChecked = false; hwdecKeyChecked = false; stallSince = 0; stallDropAt = 0;
         fpsDone = false; diDone = false;
@@ -533,6 +536,7 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
                 if (end > 0 && pos >= 0) timeOff = end - pos;
             }
 
+            if (started && noSub && !nlPicked) { nlPicked = true; pickStreamDutch(); }
             if (started && !subChecked && (subGate || now - startedAt > 4000)) { subChecked = true; maybeAddSub(); }
             if (subGate) {
                 Thread st = subThread;
@@ -647,6 +651,25 @@ public class MpvActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     /** OpenSubtitles-ondertitel toevoegen als de stream geen Nederlands spoor heeft (Engels alleen als er helemaal niets is). */
+    private static boolean isDutchTrack(String lang, String title) {
+        String s = (lang + " " + title).toLowerCase(Locale.ROOT);
+        return s.startsWith("nl") || s.contains("nld") || s.contains("dut") || s.contains("nederland") || s.contains("vlaams") || s.contains("flemish");
+    }
+
+    /** NL-titel: zet het Nederlandse spoor uit de stream aan (liefst een volledig spoor, anders het geforceerde). */
+    private void pickStreamDutch() {
+        int n = (int) num(Mpv.get("track-list/count"));
+        String full = null, forced = null;
+        for (int i = 0; i < n; i++) {
+            String k = "track-list/" + i + "/";
+            if (!"sub".equals(Mpv.get(k + "type")) || !isDutchTrack(nz(Mpv.get(k + "lang")), nz(Mpv.get(k + "title")))) continue;
+            if ("yes".equals(Mpv.get(k + "forced"))) { if (forced == null) forced = Mpv.get(k + "id"); }
+            else if (full == null) full = Mpv.get(k + "id");
+        }
+        String id = full != null ? full : forced;
+        if (id != null) Mpv.prop("sid", id);
+    }
+
     private void maybeAddSub() {
         if (subUrl == null || subUrl.isEmpty()) return;
         boolean dutch = subLang == null || subLang.isEmpty() || subLang.equals("nl");
