@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="FilePickerTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="viewInflaterClass">app.mpvnova.player.OutlinedAppCompatViewInflater</item>
+        <item name="nnf_separator_color">@color/tv_stroke_strong</item>
+        <item name="colorPrimary">@color/tv_purple</item>
+        <item name="colorPrimaryDark">@color/tv_purple_deep</item>
+        <item name="colorAccent">@color/tv_purple_hot</item>
+        <item name="mpvAccent">@color/tv_purple</item>
+        <item name="mpvAccentHot">@color/tv_purple_hot</item>
+        <item name="mpvAccentDeep">@color/tv_purple_deep</item>
+        <item name="mpvAccentInk">@color/tv_purple_ink</item>
+        <item name="mpvTextOnAccent">@color/tv_text_on_accent</item>
+        <item name="mpvFilterActiveIcon">@color/tv_filter_active_icon</item>
+        <item name="mpvTextPrimary">#FFF7F7F7</item>
+        <item name="mpvTextDim">#FFC6C6C6</item>
+        <item name="mpvTextMute">#FF969696</item>
+        <item name="mpvWindowStart">#FF0E1116</item>
+        <item name="mpvWindowCenter">#FF090B0E</item>
+        <item name="mpvWindowEnd">#FF050608</item>
+        <item name="mpvWindowGlowStart">#22FFFFFF</item>
+        <item name="mpvWindowGlowEnd">#00000000</item>
+        <item name="mpvWindowGlowAltStart">#14D8DDE3</item>
+        <item name="mpvWindowGlowAltEnd">#00000000</item>
+        <item name="mpvSurfaceStart">@color/tv_surface</item>
+        <item name="mpvSurfaceEnd">#F20D1015</item>
+        <item name="mpvSurfaceAltStart">#B8191D25</item>
+        <item name="mpvSurfaceAltEnd">#A812161C</item>
+        <item name="mpvSurfaceSoft">@color/tv_surface_soft</item>
+        <item name="mpvSurfaceStrongStart">#F2161A22</item>
+        <item name="mpvSurfaceStrongEnd">#EC0E1117</item>
+        <item name="mpvHeroStart">#EA191E27</item>
+        <item name="mpvHeroEnd">#DE0E1117</item>
+        <item name="mpvOverlayStart">#E012151B</item>
+        <item name="mpvOverlayCenter">#D40F1218</item>
+        <item name="mpvOverlayEnd">#C80B0D12</item>
+        <item name="mpvChipStart">#14FFFFFF</item>
+        <item name="mpvChipEnd">#0DFFFFFF</item>
+        <item name="mpvStroke">@color/tv_stroke</item>
+        <item name="mpvStrokeStrong">@color/tv_stroke_strong</item>
+        <item name="mpvStrokeFocus">@color/tv_stroke_focus</item>
+        <item name="mpvFocusWash">@color/tv_focus_wash</item>
+        <item name="mpvFocusWashSoft">@color/tv_focus_wash_soft</item>
+        <item name="mpvCornerShell">28dp</item>
+        <item name="mpvCornerPanel">22dp</item>
+        <item name="mpvCornerRow">18dp</item>
+        <item name="mpvCornerRowInner">15dp</item>
+        <item name="mpvCornerControl">14dp</item>
+        <item name="mpvCornerControlInner">11dp</item>
+        <item name="colorSurface">@color/tv_charcoal</item>
+        <item name="colorSurfaceVariant">@color/tv_surface_alt</item>
+        <item name="colorOnSurface">@color/tv_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_text_dim</item>
+        <item name="colorControlNormal">?attr/mpvTextPrimary</item>
+        <item name="colorOutline">@color/tv_stroke_strong</item>
+        <item name="android:textColorPrimary">@color/tv_text_primary_stateful</item>
+        <item name="android:textColorSecondary">@color/tv_text_secondary_stateful</item>
+        <item name="android:textColorLink">?attr/mpvAccentHot</item>
+        <item name="android:windowBackground">@drawable/bg_tv_launcher</item>
+        <item name="alertDialogTheme">@style/FilePickerTheme.AlertDialog</item>
+        <item name="android:alertDialogTheme">@style/FilePickerTheme.AlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/AppTheme.Preference.AlertDialog</item>
+        <item name="materialToolbarStyle">@style/AppTheme.Toolbar.Style</item>
+    </style>
+
+    <style name="FilePickerThemeSpecial" parent="FilePickerTheme">
+        <item name="android:windowTranslucentNavigation">true</item>
+    </style>
+
+    <style name="MpvTv.DialogWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/dialog_tv_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_tv_exit</item>
+    </style>
+
+    <style name="MpvTv.ToastOverlayDialog" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
+    </style>
+
+    <style name="FilePickerTheme.AlertDialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="colorPrimary">?attr/mpvAccent</item>
+        <item name="colorPrimaryDark">?attr/mpvAccentDeep</item>
+        <item name="colorAccent">?attr/mpvAccentHot</item>
+        <item name="android:windowBackground">@drawable/bg_tv_dialog</item>
+        <item name="android:windowAnimationStyle">@style/MpvTv.DialogWindowAnimation</item>
+        <item name="android:textColorPrimary">@color/tv_text</item>
+        <item name="android:textColorSecondary">@color/tv_text_dim</item>
+        <item name="android:colorBackground">@color/tv_charcoal</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="viewInflaterClass">app.mpvnova.player.OutlinedAppCompatViewInflater</item>
+        <item name="windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="colorPrimary">@color/tv_purple</item>
+        <item name="colorPrimaryDark">@color/tv_purple_deep</item>
+        <item name="colorAccent">@color/tv_purple_hot</item>
+        <item name="mpvAccent">@color/tv_purple</item>
+        <item name="mpvAccentHot">@color/tv_purple_hot</item>
+        <item name="mpvAccentDeep">@color/tv_purple_deep</item>
+        <item name="mpvAccentInk">@color/tv_purple_ink</item>
+        <item name="mpvTextOnAccent">@color/tv_text_on_accent</item>
+        <item name="mpvFilterActiveIcon">@color/tv_filter_active_icon</item>
+        <item name="mpvTextPrimary">#FFF7F7F7</item>
+        <item name="mpvTextDim">#FFC6C6C6</item>
+        <item name="mpvTextMute">#FF969696</item>
+        <item name="mpvWindowStart">#FF0E1116</item>
+        <item name="mpvWindowCenter">#FF090B0E</item>
+        <item name="mpvWindowEnd">#FF050608</item>
+        <item name="mpvWindowGlowStart">#22FFFFFF</item>
+        <item name="mpvWindowGlowEnd">#00000000</item>
+        <item name="mpvWindowGlowAltStart">#14D8DDE3</item>
+        <item name="mpvWindowGlowAltEnd">#00000000</item>
+        <item name="mpvSurfaceStart">@color/tv_surface</item>
+        <item name="mpvSurfaceEnd">#F20D1015</item>
+        <item name="mpvSurfaceAltStart">#B8191D25</item>
+        <item name="mpvSurfaceAltEnd">#A812161C</item>
+        <item name="mpvSurfaceSoft">@color/tv_surface_soft</item>
+        <item name="mpvSurfaceStrongStart">#F2161A22</item>
+        <item name="mpvSurfaceStrongEnd">#EC0E1117</item>
+        <item name="mpvHeroStart">#EA191E27</item>
+        <item name="mpvHeroEnd">#DE0E1117</item>
+        <item name="mpvOverlayStart">#E012151B</item>
+        <item name="mpvOverlayCenter">#D40F1218</item>
+        <item name="mpvOverlayEnd">#C80B0D12</item>
+        <item name="mpvChipStart">#14FFFFFF</item>
+        <item name="mpvChipEnd">#0DFFFFFF</item>
+        <item name="mpvStroke">@color/tv_stroke</item>
+        <item name="mpvStrokeStrong">@color/tv_stroke_strong</item>
+        <item name="mpvStrokeFocus">@color/tv_stroke_focus</item>
+        <item name="mpvFocusWash">@color/tv_focus_wash</item>
+        <item name="mpvFocusWashSoft">@color/tv_focus_wash_soft</item>
+        <item name="mpvCornerShell">28dp</item>
+        <item name="mpvCornerPanel">22dp</item>
+        <item name="mpvCornerRow">18dp</item>
+        <item name="mpvCornerRowInner">15dp</item>
+        <item name="mpvCornerControl">14dp</item>
+        <item name="mpvCornerControlInner">11dp</item>
+        <item name="colorSurface">@color/tv_charcoal</item>
+        <item name="colorSurfaceVariant">@color/tv_surface_alt</item>
+        <item name="colorOnSurface">@color/tv_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_text_dim</item>
+        <item name="colorControlNormal">?attr/mpvTextPrimary</item>
+        <item name="android:textColorPrimary">@color/tv_text_primary_stateful</item>
+        <item name="android:textColorSecondary">@color/tv_text_secondary_stateful</item>
+        <item name="buttonBarStyle">@style/MpvPlayer.ButtonBar</item>
+        <item name="buttonBarButtonStyle">@style/MpvPlayer.ButtonBarButton</item>
+        <item name="alertDialogTheme">@style/TvAlertDialog</item>
+        <item name="android:alertDialogTheme">@style/TvAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/AppTheme.Preference.AlertDialog</item>
+    </style>
+
+    <!-- Opaque player content, but a translucent window so the launching app (Stremio) stays
+         paused rather than stopped — keeps its result/auto-next callback alive. Used by
+         TranslucentMPVActivity; the video surface + loading cover keep it visually opaque. -->
+    <style name="AppTheme.Translucent" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
+    <!-- Overlay merged on top of the color theme in MPVActivity.onCreate (applyPlayer re-sets
+         the theme), to restore translucency for TranslucentMPVActivity before the window is built. -->
+    <style name="PlayerTranslucentOverlay">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
+    <!-- A/B TEST (Stremio result delivery): translucent so the launching app (Stremio) is NOT
+         stopped while the player is up, which keeps its registerForActivityResult callback
+         alive to receive our watched/auto-next result. Trade-off: may reintroduce Nuvio's
+         episode-flash on exit. If this fixes Stremio, replace the opaque-stop with a black
+         exit cover that masks the flash without stopping the caller. -->
+    <style name="AppTheme.ExternalPlayer" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
+
+    <style name="AppTheme.Launcher" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
+
+    <style name="TvAlertDialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="colorPrimary">?attr/mpvAccent</item>
+        <item name="colorAccent">?attr/mpvAccentHot</item>
+        <item name="android:windowBackground">@drawable/bg_tv_dialog</item>
+        <item name="android:windowAnimationStyle">@style/MpvTv.DialogWindowAnimation</item>
+        <item name="android:textColorPrimary">@color/tv_text</item>
+        <item name="android:textColorSecondary">@color/tv_text_dim</item>
+        <item name="android:colorBackground">?attr/mpvWindowEnd</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/tv_check_indicator</item>
+        <item name="textColorAlertDialogListItem">@color/tv_text</item>
+    </style>
+
+    <style name="AppTheme.Preference" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="viewInflaterClass">app.mpvnova.player.OutlinedAppCompatViewInflater</item>
+        <item name="android:windowBackground">@drawable/bg_tv_launcher</item>
+        <item name="colorPrimary">?attr/mpvAccent</item>
+        <item name="colorPrimaryInverse">@color/tv_purple_hot</item>
+        <item name="colorOnPrimary">@color/tv_text_on_accent</item>
+        <item name="colorSecondary">@color/tv_purple_hot</item>
+        <item name="mpvAccent">@color/tv_purple</item>
+        <item name="mpvAccentHot">@color/tv_purple_hot</item>
+        <item name="mpvAccentDeep">@color/tv_purple_deep</item>
+        <item name="mpvAccentInk">@color/tv_purple_ink</item>
+        <item name="mpvTextOnAccent">@color/tv_text_on_accent</item>
+        <item name="mpvFilterActiveIcon">@color/tv_filter_active_icon</item>
+        <item name="mpvTextPrimary">#FFF7F7F7</item>
+        <item name="mpvTextDim">#FFC6C6C6</item>
+        <item name="mpvTextMute">#FF969696</item>
+        <item name="mpvWindowStart">#FF0E1116</item>
+        <item name="mpvWindowCenter">#FF090B0E</item>
+        <item name="mpvWindowEnd">#FF050608</item>
+        <item name="mpvWindowGlowStart">#22FFFFFF</item>
+        <item name="mpvWindowGlowEnd">#00000000</item>
+        <item name="mpvWindowGlowAltStart">#14D8DDE3</item>
+        <item name="mpvWindowGlowAltEnd">#00000000</item>
+        <item name="mpvSurfaceStart">@color/tv_surface</item>
+        <item name="mpvSurfaceEnd">#F20D1015</item>
+        <item name="mpvSurfaceAltStart">#B8191D25</item>
+        <item name="mpvSurfaceAltEnd">#A812161C</item>
+        <item name="mpvSurfaceSoft">@color/tv_surface_soft</item>
+        <item name="mpvSurfaceStrongStart">#F2161A22</item>
+        <item name="mpvSurfaceStrongEnd">#EC0E1117</item>
+        <item name="mpvHeroStart">#EA191E27</item>
+        <item name="mpvHeroEnd">#DE0E1117</item>
+        <item name="mpvOverlayStart">#E012151B</item>
+        <item name="mpvOverlayCenter">#D40F1218</item>
+        <item name="mpvOverlayEnd">#C80B0D12</item>
+        <item name="mpvChipStart">#14FFFFFF</item>
+        <item name="mpvChipEnd">#0DFFFFFF</item>
+        <item name="mpvStroke">@color/tv_stroke</item>
+        <item name="mpvStrokeStrong">@color/tv_stroke_strong</item>
+        <item name="mpvStrokeFocus">@color/tv_stroke_focus</item>
+        <item name="mpvFocusWash">@color/tv_focus_wash</item>
+        <item name="mpvFocusWashSoft">@color/tv_focus_wash_soft</item>
+        <item name="mpvCornerShell">28dp</item>
+        <item name="mpvCornerPanel">22dp</item>
+        <item name="mpvCornerRow">18dp</item>
+        <item name="mpvCornerRowInner">15dp</item>
+        <item name="mpvCornerControl">14dp</item>
+        <item name="mpvCornerControlInner">11dp</item>
+        <item name="colorSurface">@color/tv_charcoal</item>
+        <item name="colorSurfaceContainer">@color/tv_surface_strong</item>
+        <item name="colorSurfaceVariant">@color/tv_surface_alt</item>
+        <item name="colorOnSurface">@color/tv_text</item>
+        <item name="colorOnSurfaceVariant">@color/tv_text_dim</item>
+        <item name="colorControlNormal">?attr/mpvTextPrimary</item>
+        <item name="colorOutline">@color/tv_stroke_strong</item>
+        <item name="android:textColorPrimary">@color/tv_text_primary_stateful</item>
+        <item name="android:textColorSecondary">@color/tv_text_secondary_stateful</item>
+        <item name="toolbarStyle">@style/AppTheme.Toolbar.Style</item>
+        <item name="materialToolbarStyle">@style/AppTheme.Toolbar.Style</item>
+        <item name="alertDialogTheme">@style/AppTheme.Preference.AlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/AppTheme.Preference.AlertDialog</item>
+    </style>
+
+    <style name="AppTheme.Toolbar.Style" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="titleTextColor">@color/tv_text</item>
+        <item name="subtitleTextColor">@color/tv_text_dim</item>
+        <item name="navigationIconTint">@color/tv_text</item>
+    </style>
+
+    <style name="AppTheme.Preference.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="dialogCornerRadius">28dp</item>
+        <item name="cornerFamily">rounded</item>
+        <item name="colorPrimary">?attr/mpvAccent</item>
+        <item name="colorContainer">@android:color/transparent</item>
+        <item name="colorOnContainer">@color/tv_text</item>
+        <item name="colorOnSurface">@color/tv_text</item>
+        <item name="android:colorBackground">?attr/mpvSurfaceStrongEnd</item>
+        <item name="android:windowAnimationStyle">@style/MpvTv.DialogWindowAnimation</item>
+    </style>
+
+    <style name="MpvPlayer.ButtonBar" parent="Widget.AppCompat.ButtonBar">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+
+    <style name="MpvPlayer.ButtonBarButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:background">@drawable/bg_tv_player_button</item>
+        <item name="android:minWidth">56dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:focusableInTouchMode">false</item>
+        <item name="android:textColor">@color/tv_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:layout_marginStart">2dp</item>
+        <item name="android:layout_marginEnd">2dp</item>
+    </style>
+
+    <style name="MpvPlayer.ButtonBarIconButton" parent="MpvPlayer.ButtonBarButton">
+        <item name="android:background">@drawable/bg_tv_player_icon_button</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:padding">8dp</item>
+    </style>
+
+    <style name="Mpv.SurfaceButton" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_dialog_action</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:textColor">@color/tv_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Mpv.SurfaceButton.Compact" parent="Mpv.SurfaceButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:minEms">0</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:background">@drawable/alpha_darken</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="Mpv.DrawerPillButton" parent="Mpv.SurfaceButton">
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+
+    <style name="Mpv.DrawerPillButton.Compact" parent="Mpv.SurfaceButton.Compact">
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+
+    <style name="Mpv.DrawerTabButton" parent="Mpv.DrawerPillButton">
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">marquee</item>
+        <item name="android:marqueeRepeatLimit">marquee_forever</item>
+        <item name="android:scrollHorizontally">true</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="MpvTv" />
+
+    <style name="MpvTv.TextSmallCaps">
+        <item name="android:textColor">@color/tv_text_mute</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.22</item>
+    </style>
+
+    <style name="MpvTv.PlayerToastTitle" parent="MpvTv.TextSmallCaps">
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+
+    <style name="MpvTv.PlayerToastMessage">
+        <item name="android:textColor">@color/tv_text</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+
+</resources>

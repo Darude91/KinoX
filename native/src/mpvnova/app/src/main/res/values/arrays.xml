@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UI scale options (percent of the design scale; 100 = default) -->
+    <string-array name="ui_scale_entries">
+        <item>70%</item>
+        <item>80%</item>
+        <item>90%</item>
+        <item>100% (default)</item>
+        <item>110%</item>
+        <item>125%</item>
+        <item>140%</item>
+        <item>160%</item>
+    </string-array>
+    <string-array name="ui_scale_values" translatable="false">
+        <item>70</item>
+        <item>80</item>
+        <item>90</item>
+        <item>100</item>
+        <item>110</item>
+        <item>125</item>
+        <item>140</item>
+        <item>160</item>
+    </string-array>
+
+    <!-- Arrays used by the UI -->
+    <string-array name="aspect_ratio_names">
+        <item>Original</item>
+        <item>Panscan</item>
+        <item>16:9</item>
+        <item>16:10</item>
+        <item>4:3</item>
+        <item>2.35:1</item>
+    </string-array>
+    <string-array name="aspect_ratios" translatable="false">
+        <!-- Stored choices; -1 is Auto and is translated to mpv's container aspect method. -->
+        <item>-1</item>
+        <item>panscan</item> <!-- sets `panscan` instead -->
+        <item>16:9</item>
+        <item>16:10</item>
+        <item>4:3</item>
+        <item>2.35</item>
+    </string-array>
+
+    <!-- Arrays used in settings -->
+    <string-array name="background_play_entries">
+        <item>Never</item>
+        <item>Audio files only</item>
+        <item>Always (Video files too)</item>
+    </string-array>
+    <string-array name="background_play_values" translatable="false">
+        <item>never</item>
+        <item>audio-only</item>
+        <item>always</item>
+    </string-array>
+
+    <string-array name="player_controls_timeout_entries">
+        <item>3 seconds</item>
+        <item>5 seconds</item>
+        <item>8 seconds</item>
+        <item>10 seconds</item>
+        <item>Never</item>
+    </string-array>
+    <string-array name="player_controls_timeout_values" translatable="false">
+        <item>3000</item>
+        <item>5000</item>
+        <item>8000</item>
+        <item>10000</item>
+        <item>never</item>
+    </string-array>
+
+    <!-- obtained from mpv -scale=help -->
+    <string-array name="scaler_list" translatable="false">
+        <item>bilinear</item>
+        <item>bicubic_fast</item>
+        <item>oversample</item>
+        <item>spline16</item>
+        <item>spline36</item>
+        <item>spline64</item>
+        <item>sinc</item>
+        <item>lanczos</item>
+        <item>ginseng</item>
+        <item>jinc</item>
+        <item>ewa_lanczos</item>
+        <item>ewa_hanning</item>
+        <item>ewa_ginseng</item>
+        <item>ewa_lanczossharp</item>
+        <item>ewa_lanczos4sharpest</item>
+        <item>ewa_lanczossoft</item>
+        <item>haasnsoft</item>
+        <item>bicubic</item>
+        <item>hermite</item>
+        <item>catmull_rom</item>
+        <item>mitchell</item>
+        <item>robidoux</item>
+        <item>robidouxsharp</item>
+        <item>ewa_robidoux</item>
+        <item>ewa_robidouxsharp</item>
+        <item>box</item>
+        <item>nearest</item>
+        <item>triangle</item>
+        <item>gaussian</item>
+        <item>bartlett</item>
+        <item>cosine</item>
+        <item>tukey</item>
+        <item>hamming</item>
+        <item>quadric</item>
+        <item>welch</item>
+        <item>kaiser</item>
+        <item>blackman</item>
+        <item>sphinx</item>
+    </string-array>
+    <!-- from the manual section on -tscale -->
+    <string-array name="temporal_scaler_list" translatable="false">
+        <item>oversample</item>
+        <item>linear</item>
+        <item>catmull_rom</item>
+        <item>mitchell</item>
+        <item>gaussian</item>
+        <item>bicubic</item>
+    </string-array>
+
+    <string-array name="deband_entries">
+        <item>Disabled</item>
+        <item>CPU</item>
+        <item>GPU</item>
+    </string-array>
+    <string-array name="deband_values" translatable="false">
+        <item></item>
+        <item>gradfun</item>
+        <item>gpu</item>
+    </string-array>
+
+    <string-array name="video_sync" translatable="false">
+        <item>audio</item>
+        <item>display-resample</item>
+        <item>display-resample-vdrop</item>
+        <item>display-vdrop</item>
+        <item>display-adrop</item>
+        <!-- omitted modes:
+            "The modes with desync in their names [...] are meant for testing, not serious use."
+        -->
+    </string-array>
+
+    <string-array name="stats_entries">
+        <item>None</item>
+        <item>FPS counter</item>
+        <item>stats.lua: General</item>
+        <item>stats.lua: Timings</item>
+        <item>stats.lua: Cache</item>
+    </string-array>
+    <string-array name="stats_values" translatable="false">
+        <item></item>
+        <item>native_fps</item>
+        <item>lua1</item>
+        <item>lua2</item>
+        <item>lua3</item>
+    </string-array>
+
+    <string-array name="skip_segments_mode_entries">
+        <item>@string/skip_mode_off</item>
+        <item>@string/skip_mode_auto</item>
+        <item>@string/skip_mode_button</item>
+    </string-array>
+    <string-array name="skip_segments_mode_values" translatable="false">
+        <item>off</item>
+        <item>auto</item>
+        <item>button</item>
+    </string-array>
+
+    <string-array name="skip_button_display_entries">
+        <item>@string/skip_button_display_segment</item>
+        <item>@string/skip_button_display_10s</item>
+        <item>@string/skip_button_display_30s</item>
+    </string-array>
+    <string-array name="skip_button_display_values" translatable="false">
+        <item>segment</item>
+        <item>10000</item>
+        <item>30000</item>
+    </string-array>
+
+    <string-array name="seek_step_entries">
+        <item>5 seconds</item>
+        <item>10 seconds</item>
+        <item>15 seconds</item>
+        <item>30 seconds</item>
+        <item>@string/pref_seek_step_custom_entry</item>
+    </string-array>
+    <string-array name="seek_step_values" translatable="false">
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+        <item>30</item>
+        <item>custom</item>
+    </string-array>
+
+    <string-array name="screensaver_timeout_entries">
+        <item>@string/pref_screensaver_10min</item>
+        <item>@string/pref_screensaver_30min</item>
+        <item>@string/pref_screensaver_1hour</item>
+        <item>@string/pref_screensaver_custom_entry</item>
+    </string-array>
+    <string-array name="screensaver_timeout_values" translatable="false">
+        <item>600</item>
+        <item>1800</item>
+        <item>3600</item>
+        <item>custom</item>
+    </string-array>
+
+    <string-array name="screensaver_mode_entries">
+        <item>@string/pref_screensaver_mode_off</item>
+        <item>@string/pref_screensaver_mode_dim</item>
+        <item>@string/pref_screensaver_mode_logo</item>
+    </string-array>
+    <string-array name="screensaver_mode_values" translatable="false">
+        <item>off</item>
+        <item>dim</item>
+        <item>logo</item>
+    </string-array>
+
+</resources>
